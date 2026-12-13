@@ -1,6 +1,7 @@
 """Scan one local volume or folder and keep its private map running."""
 import argparse,os,sys,tempfile,subprocess
 from pathlib import Path
+from language import local
 from host_cli import detect,LABEL,command
 from scan import scan
 
@@ -12,8 +13,8 @@ def main():
     parser.add_argument('--minutes',type=int,default=60)
     opt=parser.parse_args()
     agent=detect(opt.agent)
-    if agent=='unknown':parser.error('Unknown host. Set --agent codex, claude or workbuddy.')
-    if not command(agent):print('CLI not found: '+LABEL[agent]+'. Map available without AI.',flush=True)
+    if agent=='unknown':parser.error(local('未识别宿主，请用 --agent 指定 codex、claude 或 workbuddy。','Unknown host. Set --agent codex, claude or workbuddy.'))
+    if not command(agent):print(local('未找到 '+LABEL[agent]+'，仍可浏览地图。','CLI not found: '+LABEL[agent]+'. Map available without AI.'),flush=True)
     root=opt.root or (Path(os.environ['SystemRoot']).anchor if os.name=='nt' else '/System/Volumes/Data')
     os.umask(0o077)
     run=Path(tempfile.mkdtemp(prefix='disk-map-'))

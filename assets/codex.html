@@ -17,6 +17,8 @@ input{width:100%;min-width:0;cursor:text;color:#152e50}
 dialog{border:1px solid #dbe4ef;padding:22px;width:min(520px,94vw);color:inherit;max-height:92vh;overflow:auto;line-height:1.6}dialog::backdrop{background:#0c1e3b80}dialog h2,.warn{color:#aa1731}dialog input{margin:6px 0 14px}#selection{background:#f5f7fb;max-height:155px;overflow:auto;margin:10px 0;padding:5px 10px;overflow-wrap:anywhere}#selection div{padding:3px 0;border-bottom:1px solid #dce5ef}
 #commit{background:#b52039;color:white;border:0}#msg{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);background:#fff4f4;color:#9a2135;border:1px solid #efc9cf;padding:7px 12px;max-width:96vw;line-height:1.5;z-index:2;cursor:pointer}#msg:empty{display:none}footer{font-size:12px;color:#536782;line-height:1.6}.empty{padding:20px;color:#657895}#return{white-space:nowrap}
 @media(max-width:780px){main{height:auto;padding:12px;gap:10px}.split{grid-template-columns:minmax(0,1fr);min-width:0}.thread{gap:8px;grid-template-columns:minmax(0,1fr) 85px}.thread>div:first-child{grid-column:1/-1}.thread .size{text-align:left}#projects{max-height:250px}header>div{gap:8px}h1{font-size:17px}a,button{padding:7px 8px}header{gap:6px}#summary{order:3;width:100%;font-size:12px}main{padding:6px}.top{padding:5px 8px}#refresh{font-size:12px}}
+html:lang(en) .thread{grid-template-columns:minmax(0,1fr) minmax(110px,21%) 108px}
+@media(max-width:780px){html:lang(en) .thread{grid-template-columns:minmax(0,1fr) 108px}html:lang(en) .top{flex-wrap:wrap}}
 </style>
 <main><header><div><a href="./" id="return">← 磁盘地图</a><h1>Codex专清工具</h1></div><span id="summary">正在读取本机索引…</span><button id="refresh">刷新统计</button></header>
 <div id="msg" role="status"></div>
@@ -28,19 +30,61 @@ dialog{border:1px solid #dbe4ef;padding:22px;width:min(520px,94vw);color:inherit
 <label>输入「删除聊天」确认<input id="phrase" autocomplete="off" placeholder="删除聊天"></label>
 <div class="line"><button id="cancel" autofocus>取消</button><button disabled id="commit">永久删除聊天</button></div></dialog>
 <script>
+const english=!/^zh(?:-|$)/i.test(navigator.languages?.[0]||navigator.language||'/*SYSTEM_LANGUAGE*/');
+const locale=english?'en':'zh-CN';
+const L=(zh,en)=>english?en:zh;
+document.documentElement.lang=locale;
+// Translate only the initial interface. Never rewrite filenames, paths or user messages.
+if(english){
+ const labels={
+  "Codex专清工具 · 磁盘空间地图": "Codex Cleanup · Disk Map AI",
+  "← 磁盘地图": "← Disk map",
+  "Codex专清工具": "Codex Cleanup",
+  "正在读取本机索引…": "Reading local index…",
+  "刷新统计": "Refresh",
+  "项目": "Projects",
+  "项目对话": "Project chats",
+  "删除此项目的聊天": "Delete project chats",
+  "按 Codex 登记的项目根目录分组，未匹配的按对话工作目录分组。统计独立会话文件的磁盘占用，含归档、压缩和分段文件。共享数据库不分摊，实际释放空间可能不同。当前、使用中或置顶的对话会保留。": "Chats are grouped by Codex project or working folder. Sizes include archived, compressed and split session files. Shared databases are excluded. Actual space freed may vary. Current, active and pinned chats are protected.",
+  "确认永久删除聊天？": "Permanently delete chats?",
+  "项目本身和目录中的文件不会删除。": "Your project and its files will be kept.",
+  "仅删除以上 Codex 对话。无法撤销，不经过废纸篓。": "Only the listed Codex chats will be deleted. This bypasses Trash and cannot be undone.",
+  "输入「删除聊天」确认": "Type “DELETE CHATS” to confirm",
+  "取消": "Cancel",
+  "永久删除聊天": "Delete permanently",
+  "按占用从大到小": "Largest first",
+  "搜索项目": "Search projects",
+  "搜索项目名称或路径": "Search by project or path",
+  "删除聊天": "DELETE CHATS"
+};
+ document.title=labels[document.title]||document.title;
+ for(const root of document.querySelectorAll('main,dialog,#menu')){
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+   const node=walker.currentNode,key=node.data.trim();
+   if(Object.hasOwn(labels,key))node.data=node.data.replace(key,labels[key]);
+  }
+ }
+ for(const el of document.querySelectorAll('[title],[aria-label],[placeholder]')){
+  for(const attr of ['title','aria-label','placeholder']){
+   const key=el.getAttribute(attr);
+   if(Object.hasOwn(labels,key))el.setAttribute(attr,labels[key]);
+  }
+ }
+}
 const $=id=>document.getElementById(id),fmt=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(2)+' MB':b>=1024?(b/1024).toFixed(1)+' KB':b+' B';
 const add=(p,tag,cls,text)=>{let e=document.createElement(tag);e.className=cls;e.textContent=text??'';p.append(e);return e};
 const sum=arr=>arr.reduce((n,x)=>n+x.size,0);
 let groups=[],chosen,plan,busy=false;
 function graph(p,n,max){let t=add(p,'div','track');add(t,'div','fill').style.width=(max?100*n/max:0)+'%'}
-async function api(op,data={}){const res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})});if(!res.ok)throw Error('请求失败，请刷新后重试。');let result=await res.json();if(result.problem)throw Error(result.problem);return result}
+async function api(op,data={}){const res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data,lang:locale})});if(!res.ok)throw Error(L('请求失败，请刷新后重试。',"Request failed. Refresh and try again."));let result=await res.json();if(result.problem)throw Error(result.problem);return result}
 function renderProjects(){
  let l=$('projects');l.replaceChildren();const q=$('search').value.trim().toLowerCase();
  let shown=groups.filter(g=>(g.name+' '+g.path).toLowerCase().includes(q));
  if(!shown.includes(chosen)){chosen=shown[0];reset()}
- if(!shown.length)add(l,'div','empty','没有匹配的项目');
+ if(!shown.length)add(l,'div','empty',L('没有匹配的项目',"No matching projects"));
  for(let g of shown){
-  let b=add(l,'button','project'+(chosen===g?' selected':''));b.title=g.path+' · '+g.items.length+' 条对话';
+  let b=add(l,'button','project'+(chosen===g?' selected':''));b.title=g.path+' · '+g.items.length+L(' 条对话'," chats");
   let h=add(b,'div','line');add(h,'strong','',g.name);add(h,'span','size',fmt(g.size));graph(b,g.size,groups[0].size);
   b.onclick=()=>{if(busy)return;chosen=g;reset();renderProjects();if(innerWidth<781)$('detail').scrollIntoView({behavior:'smooth'})}
  }
@@ -49,19 +93,19 @@ function renderProjects(){
 function reset(){$('threads').scrollTop=0}
 function renderThreads(){
  let l=$('threads');l.replaceChildren();$('batch').disabled=true;
- $('projectTitle').textContent=chosen?.name||'项目对话';$('projectTitle').title=chosen?.path||'';
+ $('projectTitle').textContent=chosen?.name||L('项目对话',"Project chats");$('projectTitle').title=chosen?.path||'';
  if(!chosen)return;
  const items=chosen.items;
  $('batch').disabled=busy||!items.some(t=>!t.reason);
- $('batch').title='清理这个项目下未受保护的所有聊天';
- if(!items.length)add(l,'div','empty','没有匹配的对话');
+ $('batch').title=L('清理这个项目下未受保护的所有聊天',"Delete all unprotected chats in this project");
+ if(!items.length)add(l,'div','empty',L('没有匹配的对话',"No matching chats"));
  for(let t of items){
   const r=add(l,'div','thread'),desc=add(r,'div','');add(desc,'strong','',t.title);
-  let date=new Date(t.updated*1000).toLocaleString('zh-CN',{hour12:false});
-  let meta=add(desc,'small','',(t.archived?'已归档 · ':'')+date+' · '+t.id.slice(-8)+(t.segments>1?' · '+t.segments+' 个分段':''));meta.title=t.id;
+  let date=new Date(t.updated*1000).toLocaleString(locale,{hour12:false});
+  let meta=add(desc,'small','',(t.archived?L('已归档 · ',"Archived · "):'')+date+' · '+t.id.slice(-8)+(t.segments>1?' · '+t.segments+L(' 个分段'," segments"):''));meta.title=t.id;
   const size=add(r,'div','size',fmt(t.size));graph(size,t.size,chosen.items[0].size);
   if(t.reason)add(r,'span','locked',t.reason);
-  else{let b=add(r,'button','danger','删除对话');b.disabled=busy;b.onclick=()=>prepare(t.id)}
+  else{let b=add(r,'button','danger',L('删除对话',"Delete chat"));b.disabled=busy;b.onclick=()=>prepare(t.id)}
  }
 }
 let timer;
@@ -73,28 +117,28 @@ $('msg').onclick=()=>message('');
 async function load(msg=''){
  $('refresh').disabled=true;
  try{let data=await api('codexList');groups=data.groups;chosen=groups.find(g=>g.key===chosen?.key)||groups[0];
- $('summary').textContent=groups.length+' 个项目 · '+groups.reduce((n,g)=>n+g.items.length,0)+' 条对话 · '+fmt(sum(groups));
- $('unmatched').textContent=data.unmatched?' 未匹配记录 '+fmt(data.unmatched)+' 已保留。':'';
+ $('summary').textContent=groups.length+L(' 个项目 · '," projects · ")+groups.reduce((n,g)=>n+g.items.length,0)+L(' 条对话 · '," chats · ")+fmt(sum(groups));
+ $('unmatched').textContent=data.unmatched?L(' 未匹配记录 '," Unmatched records totaling ")+fmt(data.unmatched)+L(' 已保留。'," were kept."):'';
  renderProjects();message(msg)}
- catch(e){message(e.message);$('summary').textContent='未能加载索引'}finally{$('refresh').disabled=false}
+ catch(e){message(e.message);$('summary').textContent=L('未能加载索引',"Could not load index")}finally{$('refresh').disabled=false}
 }
 async function prepare(thread){
  if(busy||!chosen)return;let group=chosen.key;busy=true;
  try{plan=await api('codexPrepare',{group,scope:thread?'thread':'project',thread});
  if(group!==chosen?.key)return;
- $('description').textContent=plan.name+' · 将删除 '+plan.items.length+' 条对话，涉及 '+fmt(sum(plan.items))+(plan.skipped?'，另保留 '+plan.skipped+' 条受保护对话。':'。');
+ $('description').textContent=plan.name+L(' · 将删除 '," · Chats to delete · ")+plan.items.length+L(' 条对话，涉及 '," · Size · ")+fmt(sum(plan.items))+(plan.skipped?L('，另保留 '," · Protected chats kept · ")+plan.skipped+L(' 条受保护对话。',"."):L('。','.'));
  $('where').textContent=plan.path;$('selection').replaceChildren();
  for(let t of plan.items)add($('selection'),'div','',t.title+' · '+t.id.slice(-8)+' · '+fmt(t.size));
  $('phrase').value='';$('commit').disabled=true;$('confirm').showModal()
  }catch(e){message(e.message)}finally{busy=false}
 }
 $('cancel').onclick=()=>$('confirm').close();
-$('phrase').oninput=()=>{$('commit').disabled=$('phrase').value!=='删除聊天'};
+$('phrase').oninput=()=>{$('commit').disabled=$('phrase').value!==L('删除聊天',"DELETE CHATS")};
 $('commit').onclick=async()=>{
- if(busy||!plan||$('phrase').value!=='删除聊天')return;
- busy=true;$('confirm').close();message('');$('summary').textContent='正在删除聊天…';$('refresh').disabled=true;renderThreads();
- try{let r=await api('codexCommit',{token:plan.token,confirm:'删除聊天'});busy=false;await load(r.unconfirmed?r.unconfirmed+' 条删除结果未确认，请刷新检查。':'')}
- catch(e){busy=false;await load(e.message+' 请核对最新列表。')}
+ if(busy||!plan||$('phrase').value!==L('删除聊天',"DELETE CHATS"))return;
+ busy=true;$('confirm').close();message('');$('summary').textContent=L('正在删除聊天…',"Deleting chats…");$('refresh').disabled=true;renderThreads();
+ try{let r=await api('codexCommit',{token:plan.token,confirm:$('phrase').value});busy=false;await load(r.unconfirmed?r.unconfirmed+L(' 条删除结果未确认，请刷新检查。'," deletions unconfirmed. Refresh to check."):'')}
+ catch(e){busy=false;await load(e.message+L(' 请核对最新列表。'," Check the latest list."))}
  finally{busy=false;plan=null}
 };
 $('refresh').onclick=()=>load();$('search').oninput=renderProjects;$('batch').onclick=()=>prepare(null);load()

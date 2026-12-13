@@ -1,4 +1,5 @@
 """Export an offline map or start a private, time-limited loopback session."""
+from language import system_language
 from storage import WIN,link,reveal
 import tempfile,threading
 import argparse,base64,datetime,functools,gzip,json,os,plistlib,secrets,shutil,stat,subprocess,time
@@ -58,7 +59,7 @@ def main():
     import health
     meta["health"]=health.read()
     monitor=health.Monitor(meta["health"])
-    template=(Path(__file__).resolve().parents[1]/'assets/map.html').read_text(encoding='utf-8')
+    template=(Path(__file__).resolve().parents[1]/'assets/map.html').read_text(encoding='utf-8').replace('/*SYSTEM_LANGUAGE*/',system_language())
     if opt.html:
         a,b=template.split('<!--PACK-->')
         with opt.html.open('w',encoding='utf-8') as out:
@@ -70,10 +71,10 @@ def main():
     token=secrets.token_urlsafe(32)
     route='/'+token+'/'
     meta['agent']=agent
-    from codex_chats import Chats
+    from codex_chats import Chats,chat_error
     root=Path(meta['root'])
     chats=Chats() if agent=='codex' and (meta['root']=='/System/Volumes/Data' or root==Path.home()/'.codex' or (WIN and root==Path(root.anchor) and root.drive.lower()==Path.home().drive.lower())) else None
-    codex_page=(Path(__file__).resolve().parents[1]/'assets/codex.html').read_bytes()
+    codex_page=(Path(__file__).resolve().parents[1]/'assets/codex.html').read_bytes().replace(b'/*SYSTEM_LANGUAGE*/',system_language().encode())
     generation=secrets.token_hex(8)
     def render(data,version):
         return template.replace('/*DATA*/',encode(dict(data,version=version,cli=LABEL[agent],live=True,codex=bool(chats),queue=bool(opt.queue)))).encode()
@@ -170,13 +171,14 @@ def main():
                 if not 0<length<=16384:raise ValueError
                 req=json.loads(self.rfile.read(length))
                 op=req['op']
+                english=req.get('lang')=='en'
                 if chats and op in ('codexList','codexPrepare','codexCommit'):
                     try:out=chats.api(req)
-                    except ValueError as exc:out=dict(problem=str(exc)[:150])
-                    except Exception:out=dict(problem='无法核实对话状态，请检查 Codex 版本和本地索引后刷新。')
+                    except ValueError as exc:out=dict(problem=chat_error(str(exc),english))
+                    except Exception:out=dict(problem='Check your Codex version and local index, then refresh.' if english else '无法核实对话状态，请检查 Codex 版本和本地索引后刷新。')
                     return self.send(200,encode(out).encode())
                 if op=='chat' and opt.queue:
-                    return self.send(200,encode(reviews.chat(req['question'])).encode())
+                    return self.send(200,encode(reviews.chat(req['question'],english)).encode())
                 if op=='reports':return self.send(200,encode(reviews.snapshot()).encode())
                 with live.catalog:
                     if req.get('version',generation)!=generation:
@@ -209,7 +211,7 @@ def main():
                     else:
                         if not opt.queue:raise ValueError
                         record=dict(id=secrets.token_hex(6),time=int(time.time()),path=str(p),inode=st.st_ino,device=st.st_dev,modified_ns=st.st_mtime_ns,bytes=size,action='review_for_trash')
-                        job=reviews.submit(req['parts'],p,st,record,opt.queue)
+                        job=reviews.submit(req['parts'],p,st,record,opt.queue,english)
                         return self.send(200,encode(job).encode())
                     return self.send(200,b'{}')
             except (OSError,TypeError,KeyError,ValueError,subprocess.SubprocessError):return self.send(400,b'{}')

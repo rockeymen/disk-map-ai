@@ -127,6 +127,11 @@ footer{position:absolute;top:max(100dvh,510px);margin:0;padding:6px}
 #scanDialog .bar{justify-content:flex-end;gap:8px;margin-top:18px}
 #scanDialog button{padding:8px 15px;background:#eef3fb;color:#234976}
 #scanDialog #scanStart{background:#195ac8;color:white}
+html:lang(en) #tools{gap:7px}html:lang(en) #rescan:not([hidden]),html:lang(en) #refresh:not([hidden]){padding-inline:7px}
+html:lang(en) .diskGroup{min-width:min(100%,460px)}
+html:lang(en) #side button{font-size:12px;padding-inline:2px}
+@media(max-width:1200px){html:lang(en) header{flex-wrap:wrap;gap:6px 10px}}
+@media(max-width:650px){html:lang(en) .contextHint{display:none}html:lang(en) #tools{flex-wrap:wrap}html:lang(en) #rescan:not([hidden]){padding-inline:4px}}
 </style>
 <main><header><div class="flex"><div class="logo"><i></i><i></i><i></i></div><h1>磁盘空间地图</h1></div><div class="diskGroup"><button hidden id="rescan" title="由本机 Agent 的扫描工具重新扫描原范围，完成后自动更新地图">重新扫描</button><button hidden id="refresh" title="立即核对当前目录的移除情况和磁盘可用空间" aria-label="刷新"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg>刷新</button><div class="disk"><div class="bar"><small>Macintosh HD</small><small id="cap"></small></div><div class="track"><i id="used"></i></div><div class="bar"><small id="usedText"></small><small id="available"></small><small id="percent"></small></div></div></div><div id="tools"><a href="codex" id="codexLink" target="_blank" rel="noopener noreferrer" hidden>Codex专清工具</a><label class="toggle"><input type="checkbox" id="showTips">在图上展示清理建议</label><div id="depthBox"><button id="depth" value="4" aria-label="显示层数" aria-haspopup="menu" aria-expanded="false" aria-controls="depthOptions">层数 <b id="depthValue">4</b></button><div id="depthOptions" role="menu" aria-label="选择层数" hidden></div></div></div></header>
 <section class="panel"><div class="routeBar"><div id="crumb"></div><div id="maskNote" hidden></div><span class="contextHint">右键选择更多功能</span></div><div class="grid"><div id="map"></div><aside><div id="side"><button>占用明细</button><button class="on">清理建议</button><button id="reportTab" hidden>AI 评估</button></div><div id="reports" hidden role="log" aria-live="polite"></div><div id="composer" hidden><div class="entry"><textarea id="question" rows="1" maxlength="2000" aria-label="向 AI 提问" placeholder="继续提问…" title="回车发送，Shift + 回车换行"></textarea><button id="sendChat" disabled>发送</button></div><small>只读对话 · 提问将发给 <span id="provider"></span>，使用账号额度</small></div><div id="tips" hidden></div><div id="order" class="bar" style="padding:0 5px 8px"><strong id="count"></strong><select id="sort" aria-label="排序"><option>容量从大到小</option><option>名称顺序</option></select></div><div id="navPath"><input id="goto" placeholder="粘贴路径直达…" aria-label="目录路径"><button id="jump">前往</button></div><div id="list"></div></aside></div>
@@ -141,29 +146,103 @@ footer{position:absolute;top:max(100dvh,510px);margin:0;padding:6px}
 <!--PACK-->
 <script>
 const S=/*DATA*/, $=id=>document.getElementById(id), cap=S.d.b, fmt=b=>b<1024?b+' B':b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.round(b/1024)+' KB',pct=r=>!Number.isFinite(r)?'0%':r>0&&r<.001?'<0.1%':(r*100).toFixed(1)+'%',colors=['#145974','#137d78','#5162a0','#a65737','#207399','#78579a','#38816a','#9c4765','#536d83','#877033','#3b638c','#885b57','#33767b','#71629b'];
+const english=!/^zh(?:-|$)/i.test(navigator.languages?.[0]||navigator.language||'/*SYSTEM_LANGUAGE*/');
+const locale=english?'en':'zh-CN';
+const L=(zh,en)=>english?en:zh;
+document.documentElement.lang=locale;
+// Translate only the initial interface. Never rewrite filenames, paths or user messages.
+if(english){
+ const labels={
+  "磁盘空间地图 · Macintosh HD": "Disk Map AI · Macintosh HD",
+  "磁盘空间地图": "Disk Map AI",
+  "重新扫描": "Rescan",
+  "刷新": "Refresh",
+  "Codex专清工具": "Codex Cleanup",
+  "在图上展示清理建议": "Show cleanup tips",
+  "层数": "Depth",
+  "右键选择更多功能": "Right-click for more options",
+  "占用明细": "Usage",
+  "清理建议": "Cleanup tips",
+  "AI 评估": "AI review",
+  "发送": "Send",
+  "只读对话 · 提问将发给": "Read-only chat · Sent to",
+  "，使用账号额度": " using your account quota",
+  "容量从大到小": "Largest first",
+  "名称顺序": "Name",
+  "前往": "Go",
+  "连接中…": "Connecting…",
+  "复制路径": "Copy path",
+  "查看扫描范围与统计差异": "Scan coverage and storage estimates",
+  "按磁盘分配空间计量，Windows 读取分配大小失败时使用文件长度，跳过重解析点，1 GB = 10⁹ 字节。逐层扫描所选卷内全部可读项目，不跟随符号链接或跨越挂载点。硬链接只计一次，零占用项在列表中显示。层数仅控制图内预览。权限受限的位置无法逐一统计。共享块与扫描期间写入会影响合计。": "Sizes use allocated space (1 GB = 10⁹ bytes). Windows falls back to file length and skips reparse points. The scan covers readable items on the selected volume without following symlinks or crossing mount points. Hard links count once. Zero-size items appear in the list. Depth only changes the preview. Permissions, shared blocks and changes during the scan can affect totals.",
+  "本地只读网页。联动版同步已扫描项目的移除与系统可用空间，不追踪新增文件或大小修改。移入回收站或废纸篓后，磁盘空间可能尚未释放。右键可复制路径。扫描快照的容量与实时可释放空间可能不同。页面内含本机文件名和路径，请勿公开分享。": "The live map tracks removals and free space. Rescan to see new or resized files. Moving files to Trash or the Recycle Bin may not free space immediately. Right-click to copy a path. Sizes are estimates of usage. Keep this map private because it contains local filenames and paths.",
+  "关闭": "Close",
+  "确认重新扫描？": "Rescan this location?",
+  "将重新读取以上范围内的所有可访问目录，可能需要几分钟，并增加磁盘负载。中途停止会保留上次完整地图。": "Reading every accessible folder may take several minutes and increase disk activity. If you stop early, the last complete map stays available.",
+  "取消": "Cancel",
+  "开始扫描": "Start scan",
+  "在访达中显示": "Show in Finder",
+  "AI 清理评估": "Review with AI",
+  "打开本地目录 ↗": "Open folder ↗",
+  "复制目录路径": "Copy folder path",
+  "复制文件路径": "Copy file path",
+  "由本机 Agent 的扫描工具重新扫描原范围，完成后自动更新地图": "Rescan the original location and update the map",
+  "立即核对当前目录的移除情况和磁盘可用空间": "Check for removed items and update free space",
+  "显示层数": "Preview depth",
+  "选择层数": "Choose depth",
+  "向 AI 提问": "Ask AI",
+  "继续提问…": "Ask a follow-up…",
+  "回车发送，Shift + 回车换行": "Enter to send, Shift + Enter for a new line",
+  "排序": "Sort by",
+  "粘贴路径直达…": "Paste a path…",
+  "目录路径": "Folder path",
+  "每 2 秒同步已扫描项目的删除情况。点击手动核对当前目录。": "Checks for removed items every two seconds. Click to check this folder now."
+};
+ document.title=labels[document.title]||document.title;
+ for(const root of document.querySelectorAll('main,dialog,#menu')){
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+   const node=walker.currentNode,key=node.data.trim();
+   if(Object.hasOwn(labels,key))node.data=node.data.replace(key,labels[key]);
+  }
+ }
+ for(const el of document.querySelectorAll('[title],[aria-label],[placeholder]')){
+  for(const attr of ['title','aria-label','placeholder']){
+   const key=el.getAttribute(attr);
+   if(Object.hasOwn(labels,key))el.setAttribute(attr,labels[key]);
+  }
+ }
+}
+if(english){
+ const labels={'整块磁盘':'Entire disk','所在磁盘':'Disk','数据卷':'Data volume','虚拟内存':'Virtual memory','macOS 系统卷':'macOS system','预启动卷':'Preboot','更新卷':'Update','恢复卷':'Recovery','可用空间':'Free space','容器开销':'Container overhead','其余占用':'Other usage','独立 APFS 卷。本次扫描范围是数据卷。':'Separate APFS volume outside this scan.','扫描时的可用空间。':'Free space at scan time.','容量与已列项目的差值。':'Capacity remaining after listed items.'};
+ for(const item of [S.d,...S.d.c]){
+  if((!item.p||item.p==='/System/Volumes/Data')&&Object.hasOwn(labels,item.n))item.n=labels[item.n];
+  if(Object.hasOwn(labels,item.h))item.h=labels[item.h];
+ }
+ if(S.cli==='未识别启动方')S.cli='Unknown host';
+}
 const win=!!S.windows;
 const slash=v=>win?v.replaceAll('\\','/'):v;
 const display=v=>win?v.replaceAll('/','\\'):v;
 const equal=(a,b)=>a===b||(win&&a.toLowerCase()===b.toLowerCase());
-$('provider').textContent=S.cli||'当前 Agent';
+$('provider').textContent=S.cli||L('当前 Agent',"your agent");
 if(win){
  S.root=slash(S.root).replace(/\/$/,'');S.home=slash(S.home);
  const drive=S.root.split('/')[0];
- document.title='磁盘空间地图 · '+drive;
+ document.title=L('磁盘空间地图 · ',"Disk Map AI · ")+drive;
  document.querySelector('.disk small').textContent=drive;
- $('finder').textContent='在资源管理器中显示';
+ $('finder').textContent=L('在资源管理器中显示',"Show in File Explorer");
 }
 $('codexLink').hidden=!S.codex;
 let stack=[],all=[],cur,items;
 function el(tag,parent,t,cls){let a=document.createElement(tag);if(cls)a.className=cls;if(t!=null)a.textContent=t;parent.append(a);return a}
 function num(id,v){$(id).innerHTML=fmt(v).replace(' ',' <span>')+'</span>'}
-$('cap').textContent='总容量 '+fmt(cap);$('used').style.width=pct(1-S.free/cap);$('usedText').textContent='已用 '+fmt(cap-S.free);$('percent').textContent=pct(1-S.free/cap);$('available').textContent='可用 '+fmt(S.free);$('method').textContent='扫描时间 '+S.ts+'。已记录 '+S.total.toLocaleString()+' 项。已扫描 '+fmt(S.scan)+(win?'':'，卷记录 '+fmt(S.d.c[0].b))+'。扫描遇到 '+S.err+' 条不同的访问或读取错误。';
+$('cap').textContent=L('总容量 ',"Total ")+fmt(cap);$('used').style.width=pct(1-S.free/cap);$('usedText').textContent=L('已用 ',"Used ")+fmt(cap-S.free);$('percent').textContent=pct(1-S.free/cap);$('available').textContent=L('可用 ',"Free ")+fmt(S.free);$('method').textContent=L('扫描时间 ',"Scanned ")+S.ts+L('。已记录 '," · ")+S.total.toLocaleString()+L(' 项。已扫描 '," items · Measured ")+fmt(S.scan)+(win?'':L('，卷记录 '," · Volume ")+fmt(S.d.c[0].b))+L('。扫描遇到 '," · ")+S.err+L(' 条不同的访问或读取错误。'," read or access errors.");
 const dataRoot=S.d.c[0],chunks=new Map(),loaded=new WeakMap();
 dataRoot.k=S.idx;dataRoot.route=[];dataRoot.full=S.root;
 const alias=S.root==='/System/Volumes/Data';
 async function api(body){
- let res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,version:S.version})});
- if(!res.ok)throw Error('请求失败，项目可能已变化或服务已停止。');return res.json()
+ let res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,version:S.version,lang:locale})});
+ if(!res.ok)throw Error(L('请求失败，项目可能已变化或服务已停止。',"Request failed. The item may have changed or the service may have stopped."));return res.json()
 }
 function offline(i){
  let key=Math.floor(i/2048);
@@ -179,9 +258,9 @@ async function expand(a){
  let rows=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
  let kids=rows.map(([n,b,k])=>{
  let full=a.full.replace(/\/$/,'')+'/'+n,p=alias&&/^\/System\/Volumes\/Data\/(Users|Applications|Library|private|opt|usr\/local)(\/|$)/.test(full)?full.slice(S.root.length):full;
- return {n,b,p:display(p),full,k,c:[],up:a,kind:k>=0||k===-4?'dir':k===-1?'file':'',h:k===-3?'访问受限，无法读取。':k===-2?'符号链接或特殊文件，未跟随。':k===-4?'空目录。':k===-1?'文件 · 按实际分配空间统计。':''}
+ return {n,b,p:display(p),full,k,c:[],up:a,kind:k>=0||k===-4?'dir':k===-1?'file':'',h:k===-3?L('访问受限，无法读取。',"Access denied."):k===-2?L('符号链接或特殊文件，未跟随。',"Skipped symbolic link or special file."):k===-4?L('空目录。',"Empty folder."):k===-1?L('文件 · 按实际分配空间统计。',"File · Allocated size."):''}
  });
- if(a===dataRoot&&(S.live||a.b>S.scan))kids.push({gap:true,n:'未归属差额',b:Math.max(0,a.b-S.scan),p:'',c:[],up:a,h:'卷占用与可读目录统计的差额，包含权限和计量方式差异。'});
+ if(a===dataRoot&&(S.live||a.b>S.scan))kids.push({gap:true,n:L('未归属差额',"Unaccounted space"),b:Math.max(0,a.b-S.scan),p:'',c:[],up:a,h:L('卷占用与可读目录统计的差额，包含权限和计量方式差异。',"Difference between volume usage and readable folders. Permissions and measurement methods affect this value.")});
  a.c=kids;a.ready=true;if(S.live){for(let n of kids)n.initial=n.b;a.original=kids;openDirs.set(a.k,a);applyDir(a)}
  })();loaded.set(a,task);try{await task}finally{loaded.delete(a)}
 }
@@ -204,13 +283,13 @@ async function locate(path){
  return a
 }
 async function jump(){
- try{let a=await locate($('goto').value);if(!a)return notice('快照中未找到该路径');if(a.k>=0)await go(a);else{await go(a.up);await go(a)}}catch{notice('无法载入该路径，请确认本地服务仍在运行。')}
+ try{let a=await locate($('goto').value);if(!a)return notice(L('快照中未找到该路径',"Path not found in the snapshot."));if(a.k>=0)await go(a);else{await go(a.up);await go(a)}}catch{notice(L('无法载入该路径，请确认本地服务仍在运行。',"Cannot load this path. Check the local service."))}
 }
 $('goto').onkeydown=e=>{if(e.key==='Enter')jump();e.stopPropagation()};$('jump').onclick=jump;
 let sequence=0;
 const patches=new Map(),openDirs=new Map();
 let revision=-1,syncing=false,inspectNode=null,menuNode=null,previousFree=S.free;
-const originalFree=S.free,originalVolume=dataRoot.b,freeNode=S.d.c.find(a=>a.n==='可用空间');
+const originalFree=S.free,originalVolume=dataRoot.b,freeNode=S.d.c.find(a=>a.n===L('可用空间',"Free space"));
 function applyDir(a){
  let diff=patches.get(a.k);
  if(!a.original)return;
@@ -227,15 +306,15 @@ function showSync(state){
 }
 function space(free){
  S.free=Math.min(cap,Math.max(0,free));freeNode.b=S.free;
- $('used').style.width=pct(1-S.free/cap);$('usedText').textContent='已用 '+fmt(cap-S.free);$('percent').textContent=pct(1-S.free/cap);$('available').textContent='可用 '+fmt(S.free);
- freeNode.h='当前系统可用空间。移入'+(win?'回收站':'废纸篓')+'通常不会立即释放磁盘空间。';
+ $('used').style.width=pct(1-S.free/cap);$('usedText').textContent=L('已用 ',"Used ")+fmt(cap-S.free);$('percent').textContent=pct(1-S.free/cap);$('available').textContent=L('可用 ',"Free ")+fmt(S.free);
+ freeNode.h=L('当前系统可用空间。移入',"Current free space. Moving items to the ")+(win?L('回收站',"Recycle Bin"):L('废纸篓',"Trash"))+L('通常不会立即释放磁盘空间。'," usually does not free space immediately.");
  if(dataRoot.original){
   const gap=dataRoot.original.find(n=>n.gap);
   const tracked=dataRoot.c.reduce((s,n)=>s+(n.gap?0:n.b),0);
   let volume=alias?Math.max(0,originalVolume+originalFree-S.free):tracked;
   dataRoot.b=volume;
   if(gap){gap.b=Math.max(0,volume-tracked);gap.initial=gap.b;if(gap.b&&!dataRoot.c.includes(gap))dataRoot.c.push(gap);if(!gap.b)dataRoot.c=dataRoot.c.filter(n=>n!==gap)}
-  if(!alias){let rest=S.d.c.find(n=>n.n==='其余占用');if(rest)rest.b=Math.max(0,cap-S.free-tracked)}
+  if(!alias){let rest=S.d.c.find(n=>n.n===L('其余占用',"Other usage"));if(rest)rest.b=Math.max(0,cap-S.free-tracked)}
  }
 }
 let pendingRefresh=false;
@@ -247,11 +326,11 @@ function scanState(state){
  scanStatus=state;
  scanButton.dataset.phase=state.phase;
  scanButton.disabled=stopping||scanPending;
- scanButton.textContent=running?'停止扫描':stopping?'停止中…':state.phase==='failed'?'重试扫描':'重新扫描';
- scanButton.title=running?'已扫描 '+state.count.toLocaleString()+' 项，点击停止并保留上次地图':stopping?'正在结束扫描':'重新扫描原范围';
+ scanButton.textContent=running?L('停止扫描',"Stop scan"):stopping?L('停止中…',"Stopping…"):state.phase==='failed'?L('重试扫描',"Retry scan"):L('重新扫描',"Rescan");
+ scanButton.title=running?L('已扫描 ',"Scanned ")+state.count.toLocaleString()+L(' 项，点击停止并保留上次地图'," items. Click to stop and keep the last map."):stopping?L('正在结束扫描',"Finishing scan"):L('重新扫描原范围',"Rescan the original location");
  if((running||stopping)&&scanDialog.open)scanDialog.close();
- if(active&&state.phase==='stopped')notice('扫描已停止，已保留上次完整地图。');
- if(active&&state.phase==='failed')notice('重新扫描失败，已保留上次结果。');
+ if(active&&state.phase==='stopped')notice(L('扫描已停止，已保留上次完整地图。',"Scan stopped. The last complete map is still available."));
+ if(active&&state.phase==='failed')notice(L('重新扫描失败，已保留上次结果。',"Scan failed. The last map is still available."));
 }
 async function changeScan(cancel){
  if(scanPending)return;
@@ -259,21 +338,21 @@ async function changeScan(cancel){
  try{
   const state=await api(cancel?{op:'stopScan',job:scanStatus.job}:{op:'rescan',confirmed:true});
   scanState(state);
-  if(!cancel&&state.phase==='running')notice('扫描已开始，可随时点击「停止扫描」。');
- }catch{notice('未能确认扫描状态，正在重新连接。')}
+  if(!cancel&&state.phase==='running')notice(L('扫描已开始，可随时点击「停止扫描」。',"Scanning. Click Stop scan at any time."));
+ }catch{notice(L('未能确认扫描状态，正在重新连接。',"Checking scan status. Reconnecting…"))}
  finally{scanPending=false;scanEpoch++;scanButton.disabled=scanStatus.phase==='stopping';sync()}
 }
 scanButton.hidden=!S.live;
 scanButton.onclick=()=>{
  if(scanStatus.phase==='running')return changeScan(true);
- $('scanScope').textContent=(alias?'数据卷':dataRoot.p)+' · 上次扫描 '+S.total.toLocaleString()+' 项';
+ $('scanScope').textContent=(alias?L('数据卷',"Data volume"):dataRoot.p)+L(' · 上次扫描 '," · Previous scan · ")+S.total.toLocaleString()+L(' 项'," items");
  scanDialog.showModal();
 };
 $('scanCancel').onclick=()=>scanDialog.close();
 $('scanStart').onclick=()=>{scanDialog.close();changeScan(false)};
 async function sync(force=false){
  if(force&&syncing){pendingRefresh=true;return}
- if(force&&!cur){notice('地图正在加载，请稍后刷新');return}
+ if(force&&!cur){notice(L('地图正在加载，请稍后刷新',"Map loading. Try again shortly."));return}
  if(force){$('refresh').disabled=true;$('refresh').setAttribute('aria-busy','true')}
  if(!S.live||!cur||syncing||(!force&&document.hidden))return;
  syncing=true;
@@ -308,16 +387,16 @@ async function sync(force=false){
  let next=cur;
  while(next&&next!==S.d&&(gone(next)||!next.c.length))next=next.up;
  if(next!==cur){
-   closeMenu();await go(next||S.d);notice('当前目录已移除或清空，已返回上层。')
+   closeMenu();await go(next||S.d);notice(L('当前目录已移除或清空，已返回上层。',"Folder removed or empty. Returned to its parent."))
  }else if(changed||force||((cur===S.d||cur===dataRoot)&&Math.abs(was-S.free)>=10000000)){
    previousFree=S.free;
    if(menuNode&&gone(menuNode))closeMenu();
    let y=$('list').scrollTop,x=$('crumb').scrollLeft;
    render();$('list').scrollTop=y;$('crumb').scrollLeft=x
  }
- showSync(reply.rescan.phase==='running'?'已扫描 '+reply.rescan.count.toLocaleString()+' 项':(reply.watch?'同步中 ':'目录同步 ')+new Date().toTimeString().slice(0,8));
- if(force)notice('目录已核对 · 可用空间 '+fmt(S.free))
- }catch(e){showSync('连接中断 · 重试');if(force)notice('刷新失败，请检查本地服务是否正在运行。')}
+ showSync(reply.rescan.phase==='running'?L('已扫描 ',"Scanned ")+reply.rescan.count.toLocaleString()+L(' 项'," items"):(reply.watch?L('同步中 ',"Synced "):L('目录同步 ',"Checked "))+new Date().toTimeString().slice(0,8));
+ if(force)notice(L('目录已核对 · 可用空间 ',"Folder checked · Free ")+fmt(S.free))
+ }catch(e){showSync(L('连接中断 · 重试',"Disconnected · Retry"));if(force)notice(L('刷新失败，请检查本地服务是否正在运行。',"Refresh failed. Check the local service."))}
  finally{syncing=false;
  if(force)setTimeout(()=>{$('refresh').disabled=false;$('refresh').removeAttribute('aria-busy')},350);
  if(pendingRefresh){pendingRefresh=false;sync(true)}
@@ -340,26 +419,26 @@ async function init(){
     sessionStorage.removeItem(key);$('question').value=previous.draft;
     let dir=previous.path&&await locate(previous.path);
     if(dir&&dir.k>=0)await go(dir);
-    notice('扫描完成 · 已记录 '+S.total.toLocaleString()+' 项 · 读取错误 '+S.err+' 项')
+    notice(L('扫描完成 · 已记录 ',"Scan complete · ")+S.total.toLocaleString()+L(' 项 · 读取错误 '," items · Read errors ")+S.err+L(' 项'," items"))
    }
   }catch{}
  }
  try{
  let defaults=win?['AppData/Local/Temp','AppData/Local/npm-cache','AppData/Local/pip/Cache','AppData/Local/ms-playwright','AppData/Local/uv/cache','.cache/huggingface','.codex/sessions']:['.cache/uv','Library/Caches/com.openai.codex','.cache/huggingface','Library/Caches/ms-playwright','Library/Containers/com.tencent.xinWeChat','Library/Developer/CoreSimulator/Devices','Library/Application Support/Claude-3p/vm_bundles','.codex/sessions'];
  all=(await Promise.all(defaults.map(n=>locate(S.home+'/'+n)))).filter(Boolean);setupTips();draw()
- }catch{notice('部分清理建议未载入。')}
+ }catch{notice(L('部分清理建议未载入。',"Some cleanup tips could not load."))}
 }
 async function go(a){
  const ticket=++sequence;closeMenu();hide();
- let wait=setTimeout(()=>notice('正在读取目录…'),250);
- try{await preview(a)}catch(e){clearTimeout(wait);notice('无法展开目录，请检查服务连接或换用支持 gzip 解压的浏览器。');return}
+ let wait=setTimeout(()=>notice(L('正在读取目录…',"Reading folder…")),250);
+ try{await preview(a)}catch(e){clearTimeout(wait);notice(L('无法展开目录，请检查服务连接或换用支持 gzip 解压的浏览器。',"Cannot open folder. Check your connection and use a browser with gzip support."));return}
  clearTimeout(wait);if(ticket!==sequence)return;
- if($('status').textContent==='正在读取目录…')$('status').hidden=true;
+ if($('status').textContent===L('正在读取目录…',"Reading folder…"))$('status').hidden=true;
  let prev=cur,oldBox=boxes.get(a),oldLayer=$('map').querySelector('.layer:not([inert])');
- if(!a.c.length){inspectNode=a;$('title').textContent=a.n+' · '+fmt(a.b);$('desc').textContent=a.h||'没有可读取的子项目。';$('loc').textContent=a.p;$('cp').hidden=!a.p;$('cp').onclick=()=>copy(a.p,$('cp'));$('info').showModal();return}
+ if(!a.c.length){inspectNode=a;$('title').textContent=a.n+' · '+fmt(a.b);$('desc').textContent=a.h||L('没有可读取的子项目。',"No readable items.");$('loc').textContent=a.p;$('cp').hidden=!a.p;$('cp').onclick=()=>copy(a.p,$('cp'));$('info').showModal();return}
  stack=[];for(let x=a;x;x=x.up){stack.unshift(x);if(x===S.d)break}cur=a;render();$('crumb').scrollLeft=$('crumb').scrollWidth;if(prev&&prev!==a)zoom(oldLayer,oldBox,boxes.get(prev))
 }
-function copy(t,b){const area=el('textarea',b.closest('dialog')||document.body);area.value=t;area.select();let ok=false;try{ok=document.execCommand('copy')}catch{}area.remove();b.textContent=ok?'已复制':'请手动复制';setTimeout(()=>b.textContent='复制路径',1300)}
+function copy(t,b){const area=el('textarea',b.closest('dialog')||document.body);area.value=t;area.select();let ok=false;try{ok=document.execCommand('copy')}catch{}area.remove();b.textContent=ok?L('已复制',"Copied"):L('请手动复制',"Copy manually");setTimeout(()=>b.textContent=L('复制路径',"Copy path"),1300)}
 function hide(){ document.querySelectorAll('.range-highlight').forEach(x=>x.remove());$('tip').style.display='none';document.querySelectorAll('.hot').forEach(x=>x.classList.remove('hot'))}
 function link(b,a,i){
  b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openMenu(e,a)};
@@ -370,7 +449,7 @@ function link(b,a,i){
  const glow=el('div',layer,null,'range-highlight');glow.setAttribute('aria-hidden','true');
  Object.assign(glow.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
  }
- let t=$('tip');t.replaceChildren();el('b',t,(targets.has(a)?'建议检查 · ':'')+a.n+'　'+fmt(a.b)+'　'+pct(a.b/cur.b));el('small',t,'　'+(a.p||a.h||''));t.style.display='block'};
+ let t=$('tip');t.replaceChildren();el('b',t,(targets.has(a)?L('建议检查 · ',"Review · "):'')+a.n+'　'+fmt(a.b)+'　'+pct(a.b/cur.b));el('small',t,'　'+(a.p||a.h||''));t.style.display='block'};
  b.onmouseleave=hide
 }
 const boxes=new Map(),targets=new Map(),contains=new Set();
@@ -421,7 +500,7 @@ function draw(){if(!cur)return;
  Object.assign(mask.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
  if(hidden){link(mask,a,null);boxes.set(a,r)}
  }
- $('maskNote').hidden=!enabled;$('maskNote').textContent=masks.length?'标注面积代表占用提示，不能全部删除。':'当前范围没有标记的清理建议。'
+ $('maskNote').hidden=!enabled;$('maskNote').textContent=masks.length?L('标注面积代表占用提示，不能全部删除。',"Highlights show usage. Some data must be kept."):L('当前范围没有标记的清理建议。',"No cleanup tips here.")
 }
 function zoom(old,enter,back){
  let m=$('map'),now=m.firstElementChild;
@@ -439,7 +518,7 @@ function zoom(old,enter,back){
   clearTimeout(leave);options.hidden=!open;trigger.setAttribute('aria-expanded',String(open))
  }
  for(let i=1;i<=6;i++){
-  const opt=el('button',options,i+' 层');opt.setAttribute('role','menuitemradio');opt.setAttribute('aria-checked',String(i===4));
+  const opt=el('button',options,i+L(' 层'," levels"));opt.setAttribute('role','menuitemradio');opt.setAttribute('aria-checked',String(i===4));
   opt.onclick=()=>{show(false);trigger.focus({preventScroll:true});if(+trigger.value===i)return;
    trigger.value=String(i);$('depthValue').textContent=i;
    for(let b of options.children)b.setAttribute('aria-checked',String(b===opt));
@@ -470,22 +549,22 @@ function orderTips(){
  for(let c of sorted){
   let n=value(c),m=c.querySelector('.adviceMeter');
   if(!m){m=el('div',c,null,'adviceMeter');c.firstElementChild.after(m);el('div',m)}
-  m.classList.toggle('unknown',n==null);m.firstElementChild.style.width=(n?100*n/scale:0)+'%';m.firstElementChild.style.minWidth=n?'2px':'0';m.title=n==null?'容量未知':fmt(n);
+  m.classList.toggle('unknown',n==null);m.firstElementChild.style.width=(n?100*n/scale:0)+'%';m.firstElementChild.style.minWidth=n?'2px':'0';m.title=n==null?L('容量未知',"Size unknown"):fmt(n);
  }
  if(sorted.some((c,i)=>c!==cards[i])){const y=parent.scrollTop;parent.append(...sorted);parent.scrollTop=y}
 }
 function systemTips(){
  const h=S.health||{};
- const age=h.uptime==null?'开机时长未知':'已连续运行 '+(h.uptime>=86400?Math.floor(h.uptime/86400)+' 天 ':'')+Math.floor(h.uptime%86400/3600)+' 小时 '+Math.floor(h.uptime%3600/60)+' 分钟';
- $('swapSize').textContent=h.swap==null?'未读取':fmt(h.swap);
+ const age=h.uptime==null?L('开机时长未知',"Uptime unknown"):L('已连续运行 ',"Uptime ")+(h.uptime>=86400?Math.floor(h.uptime/86400)+L(' 天 ',"d "):'')+Math.floor(h.uptime%86400/3600)+L(' 小时 ',"h ")+Math.floor(h.uptime%3600/60)+L(' 分钟',"m");
+ $('swapSize').textContent=h.swap==null?L('未读取',"Unavailable"):fmt(h.swap);
  $('swapAge').textContent=age;
- $('swapInfo').textContent=h.swap===0?'目前没有使用交换内存，无需处理。':h.swap==null?'在「活动监视器」的「内存」页查看交换空间使用量。':'长时间运行且内存紧张时，交换空间可能增大。保存工作后退出闲置应用，方便时重启。释放量会随负载变化，请勿手动删除交换文件。';
- if(win)$('swapInfo').textContent='分页文件由 Windows 管理。内存紧张时可退出闲置应用，请勿手动删除 pagefile.sys。';
- $('trashSize').textContent=h.trash==null?(h.trashState==='denied'?'无读取权限':'容量未知'):fmt(h.trash);
- $('trashInfo').textContent=win?'当前用户各盘回收站合计。先还原要保留的项目，再按需清空。':h.trash===0?'当前用户在启动盘上的废纸篓为空。':(h.trash==null?'无法统计启动盘废纸篓。':'仅统计当前用户的启动盘废纸篓。')+'从程序坞打开废纸篓，先还原要保留的项目。确认不再需要后再清空，清空后无法从废纸篓恢复。';
+ $('swapInfo').textContent=h.swap===0?L('目前没有使用交换内存，无需处理。',"No swap in use. No action needed."):h.swap==null?L('在「活动监视器」的「内存」页查看交换空间使用量。',"Check Memory in Activity Monitor for swap usage."):L('长时间运行且内存紧张时，交换空间可能增大。保存工作后退出闲置应用，方便时重启。释放量会随负载变化，请勿手动删除交换文件。',"Swap can grow under memory pressure. Save your work and close idle apps. Restart when convenient. Never delete swap files manually.");
+ if(win)$('swapInfo').textContent=L('分页文件由 Windows 管理。内存紧张时可退出闲置应用，请勿手动删除 pagefile.sys。',"Windows manages the paging file. Close idle apps if memory is low. Never delete pagefile.sys manually.");
+ $('trashSize').textContent=h.trash==null?(h.trashState==='denied'?L('无读取权限',"Access denied"):L('容量未知',"Size unknown")):fmt(h.trash);
+ $('trashInfo').textContent=win?L('当前用户各盘回收站合计。先还原要保留的项目，再按需清空。',"Total across drives for this account. Restore anything you want to keep before emptying the Recycle Bin."):h.trash===0?L('当前用户在启动盘上的废纸篓为空。',"Trash on your startup disk is empty."):(h.trash==null?L('无法统计启动盘废纸篓。',"Cannot measure Trash on the startup disk. "):L('仅统计当前用户的启动盘废纸篓。',"Only your startup disk is included. "))+L('从程序坞打开废纸篓，先还原要保留的项目。确认不再需要后再清空，清空后无法从废纸篓恢复。',"Open Trash from the Dock and restore items you want to keep. Emptying Trash is permanent.");
 }
 function addSystemTips(){
- for(let [name,key] of [[win?'分页文件使用量':'交换内存','swap'],[win?'回收站':'废纸篓','trash']]){
+ for(let [name,key] of [[win?L('分页文件使用量',"Paging file usage"):L('交换内存',"Swap memory"),'swap'],[win?L('回收站',"Recycle Bin"):L('废纸篓',"Trash"),'trash']]){
   const box=el('div',$('tips'),null,'advice'),line=el('div',box,null,'bar');
   box._sys=key;el('strong',line,name);el('span',line,'','healthValue').id=key+'Size';
   if(key==='swap')el('small',box).id='swapAge';
@@ -507,10 +586,10 @@ function panel(which){
 }
 function drawReports(jobs){
  const active=jobs.filter(j=>['等待中','分析中'].includes(j.state)).length;
- $('reportTab').textContent=active?'评估中 '+active:'AI 评估';
+ $('reportTab').textContent=active?L('评估中 ',"Reviewing ")+active:L('AI 评估',"AI review");
  const signature=JSON.stringify(jobs);if(lastReport===signature)return;lastReport=signature;
  const y=logArea.scrollTop,stick=follow;logArea.replaceChildren();
- if(!jobs.length){el('p',logArea,'右键选择「AI 清理评估」，或在下方直接提问。','muted');return}
+ if(!jobs.length){el('p',logArea,L('右键选择「AI 清理评估」，或在下方直接提问。',"Right-click an item and choose “Review with AI”, or ask a question below."),'muted');return}
  for(const job of [...jobs].reverse()){
   const box=el('section',logArea,null,'report');
   let path='';
@@ -521,16 +600,16 @@ function drawReports(jobs){
    path=(S.root==='/System/Volumes/Data'?'':S.root)+'/'+job.parts.join('/');
    el('small',box,display(path),'reportPath')
   }
-  const status=el('small',box,S.cli+' · '+new Date(job.time*1000).toLocaleTimeString('zh-CN'));status.className=job.state==='未完成'?'error':'tag';
+  const status=el('small',box,S.cli+' · '+new Date(job.time*1000).toLocaleTimeString(locale));status.className=job.state==='未完成'?'error':'tag';
   if(!job.answer){
-   const progress=el('p',box,job.state==='等待中'?'等待上一条完成':job.question?'正在思考':'正在评估清理风险','thinking');
+   const progress=el('p',box,job.state==='等待中'?L('等待上一条完成',"Waiting for the previous reply"):job.question?L('正在思考',"Thinking"):L('正在评估清理风险',"Assessing cleanup risks"),'thinking');
    const dots=el('span',progress,'.....','runningDots');dots.setAttribute('aria-hidden','true');continue
   }
   el('p',box,job.answer,job.state==='未完成'?'error':'answer');
   const actions=el('div',box,null,'reportActions');
-  if(path)el('button',actions,'定位').onclick=async()=>{let a=await locate(path);if(!a)return notice('该项目已移除或路径发生变化');panel(0);go(a)};
-  if(job.state==='已完成')el('button',actions,'复制结果').onclick=e=>{let b=e.currentTarget;copy(job.answer,b);setTimeout(()=>b.textContent='复制结果',1350)};
-  else el('button',actions,'重试').onclick=()=>submitRequest(job.question?{op:'chat',question:job.question}:{op:'review',parts:job.parts})
+  if(path)el('button',actions,L('定位',"Locate")).onclick=async()=>{let a=await locate(path);if(!a)return notice(L('该项目已移除或路径发生变化',"This item moved or was removed."));panel(0);go(a)};
+  if(job.state==='已完成')el('button',actions,L('复制结果',"Copy result")).onclick=e=>{let b=e.currentTarget;copy(job.answer,b);setTimeout(()=>b.textContent=L('复制结果',"Copy result"),1350)};
+  else el('button',actions,L('重试',"Retry")).onclick=()=>submitRequest(job.question?{op:'chat',question:job.question}:{op:'review',parts:job.parts})
  }
  if(stick)reachEnd();else logArea.scrollTop=y
 }
@@ -540,7 +619,7 @@ async function reports(){
   const jobs=await api({op:'reports'});if(seq!==requestSeq)return;
   drawReports(jobs);
   if(jobs.some(j=>['等待中','分析中'].includes(j.state)))polling=setTimeout(reports,1000)
- }catch{if(seq===requestSeq){$('reportTab').textContent='重新连接';polling=setTimeout(reports,5000)}}
+ }catch{if(seq===requestSeq){$('reportTab').textContent=L('重新连接',"Reconnecting");polling=setTimeout(reports,5000)}}
 }
 function updateInput(){
  input.style.height='auto';input.style.height=Math.min(108,Math.max(40,input.scrollHeight+2))+'px';
@@ -554,7 +633,7 @@ async function submitRequest(body,typed=false){
   const pending=await api(body);
   if(typed&&input.value.trim()===body.question)input.value='';
   follow=true;await reports();reachEnd()
- }catch{notice('提交失败，请检查本地连接、目录状态或稍后重试。')}
+ }catch{notice(L('提交失败，请检查本地连接、目录状态或稍后重试。',"Could not send. Check the local connection and folder, then try again."))}
  finally{sending=false;updateInput();if(typed)input.focus()}
 }
 function sendChat(){const question=input.value.trim();if(question&&!sending)submitRequest({op:'chat',question},true)}
@@ -566,31 +645,31 @@ function setupTips(){targets.clear();contains.clear();$('tips').replaceChildren(
  let buttons=document.querySelectorAll('#side button');
  buttons[0].onclick=()=>panel(false);buttons[1].onclick=()=>panel(true);
 
- el('small',$('tips'),S.live?'按占用从大到小排列，'+(win?'回收站':'废纸篓')+'优先。占用量不等于可释放空间。':'以下为导出时的快照，占用量不等于可释放空间。');addSystemTips();
+ el('small',$('tips'),S.live?L('按占用从大到小排列，',"Sorted by size, with ")+(win?L('回收站',"Recycle Bin"):L('废纸篓',"Trash"))+L('优先。占用量不等于可释放空间。'," near the top. Usage may exceed recoverable space."):L('以下为导出时的快照，占用量不等于可释放空间。',"Snapshot at export. Usage may exceed recoverable space."));addSystemTips();
  let catalog=all.slice();
  for(let [suffix,label,reason] of [
- ['/AppData/Local/Temp','用户临时文件','在 Windows 设置的「系统 → 存储 → 临时文件」核对，跳过正在使用的文件。'],
- ['/AppData/Local/npm-cache','npm 缓存','优先使用 npm cache verify 检查缓存，保留离线依赖。'],
- ['/AppData/Local/pip/Cache','pip 缓存','确认能重新下载依赖，再使用 pip cache purge。'],
- ['/AppData/Local/ms-playwright','Playwright 浏览器','只卸载不再使用的浏览器版本。'],
- ['/AppData/Local/uv/cache','uv 缓存','等安装结束后再用 uv cache clean 清理。'],
- ['/.cache/uv','uv 包缓存','等开发任务结束后，用 uv cache clean 清理。若仍有进程占用，请勿强制执行。'],
- ['/Caches/com.openai.codex','Codex 更新缓存','如有待安装的更新，先让更新完成，退出应用后再检查残留。'],
- ['/.cache/huggingface','本地模型缓存','仅移除不再使用的模型版本。离线使用前请保留对应权重。'],
- ['/Caches/ms-playwright','Playwright 浏览器','确认项目需要的浏览器版本，保留当前测试依赖。移除后可能需要重新下载。'],
- ['/Containers/com.tencent.xinWeChat','微信','在微信存储管理中查看缓存和大附件，保留聊天记录，勿删除整个容器。'],
- ['/CoreSimulator/Devices','模拟器数据','从 Xcode 的设备与模拟器窗口检查闲置设备，删除设备会同时移除本地测试数据。'],
- ['/Claude-3p/vm_bundles','Claude 虚拟机','检查是否仍使用本地代理功能。请通过应用管理虚拟机，勿直接删除镜像。'],
- ['/.codex/sessions','Codex 会话','包含历史工作记录，建议保留。备份后再决定是否整理。']
+ ['/AppData/Local/Temp',L('用户临时文件',"Temporary files"),L('在 Windows 设置的「系统 → 存储 → 临时文件」核对，跳过正在使用的文件。',"Check System → Storage → Temporary files in Windows Settings. Skip files in use.")],
+ ['/AppData/Local/npm-cache',L('npm 缓存',"npm cache"),L('优先使用 npm cache verify 检查缓存，保留离线依赖。',"Run npm cache verify first. Keep dependencies needed offline.")],
+ ['/AppData/Local/pip/Cache',L('pip 缓存',"pip cache"),L('确认能重新下载依赖，再使用 pip cache purge。',"Make sure dependencies can be downloaded again before running pip cache purge.")],
+ ['/AppData/Local/ms-playwright',L('Playwright 浏览器',"Playwright browsers"),L('只卸载不再使用的浏览器版本。',"Remove only browser versions you no longer use.")],
+ ['/AppData/Local/uv/cache',L('uv 缓存',"uv cache"),L('等安装结束后再用 uv cache clean 清理。',"Wait for installations to finish before running uv cache clean.")],
+ ['/.cache/uv',L('uv 包缓存',"uv package cache"),L('等开发任务结束后，用 uv cache clean 清理。若仍有进程占用，请勿强制执行。',"Run uv cache clean after development tasks finish. Do not force removal of files in use.")],
+ ['/Caches/com.openai.codex',L('Codex 更新缓存',"Codex update cache"),L('如有待安装的更新，先让更新完成，退出应用后再检查残留。',"Finish pending updates and quit the app before checking for leftover files.")],
+ ['/.cache/huggingface',L('本地模型缓存',"Local model cache"),L('仅移除不再使用的模型版本。离线使用前请保留对应权重。',"Remove only unused versions. Keep weights needed for offline work.")],
+ ['/Caches/ms-playwright',L('Playwright 浏览器',"Playwright browsers"),L('确认项目需要的浏览器版本，保留当前测试依赖。移除后可能需要重新下载。',"Keep browser versions used by current tests. Removed browsers may need to be downloaded again.")],
+ ['/Containers/com.tencent.xinWeChat',L('微信',"WeChat"),L('在微信存储管理中查看缓存和大附件，保留聊天记录，勿删除整个容器。',"Use WeChat storage settings to review caches and attachments. Keep chat history and the app container.")],
+ ['/CoreSimulator/Devices',L('模拟器数据',"Simulator data"),L('从 Xcode 的设备与模拟器窗口检查闲置设备，删除设备会同时移除本地测试数据。',"Review idle simulators in Xcode’s Devices and Simulators window. Removing a device also removes its local test data.")],
+ ['/Claude-3p/vm_bundles',L('Claude 虚拟机',"Claude virtual machine"),L('检查是否仍使用本地代理功能。请通过应用管理虚拟机，勿直接删除镜像。',"Check if local agents still need this VM. Manage it in the app and keep the disk image intact.")],
+ ['/.codex/sessions',L('Codex 会话',"Codex sessions"),L('包含历史工作记录，建议保留。备份后再决定是否整理。',"These contain work history. Back up important conversations before cleaning up.")]
  ]){
  let a=catalog.find(n=>equal(slash(n.p).slice(-suffix.length),suffix));if(!a||gone(a))continue;
  if(suffix!=='/.codex/sessions'){targets.set(a,label);for(let parent=a.up;parent;parent=parent.up)contains.add(parent)}
- let box=el('div',$('tips'),null,'advice'),line=el('div',box,null,'bar');box._node=a;el('strong',line,label);el('span',line,fmt(a.b));el('p',box,reason);el('button',box,'在图中定位 ↗').onclick=()=>{panel(false);go(a);if(innerWidth<=900)$('crumb').scrollIntoView({block:'start'})}
+ let box=el('div',$('tips'),null,'advice'),line=el('div',box,null,'bar');box._node=a;el('strong',line,label);el('span',line,fmt(a.b));el('p',box,reason);el('button',box,L('在图中定位 ↗',"Show on map ↗")).onclick=()=>{panel(false);go(a);if(innerWidth<=900)$('crumb').scrollIntoView({block:'start'})}
  }
  orderTips();
 }
-function render(){$('crumb').replaceChildren();let back=el('button',$('crumb'),'←');back.disabled=stack.length===1;back.onclick=()=>go(stack.at(-2));stack.forEach((a,i)=>{if(i)el('small',$('crumb'),'›');let crumb=el('button',$('crumb'),i?a.n:'首页');crumb.onclick=()=>go(a);crumb.oncontextmenu=e=>{e.preventDefault();openMenu(e,a)}});$('path').textContent=cur.p||cur.h||'点击放大 · 右键查看操作 · Esc 返回上层';$('copy').hidden=!cur.p;$('copy').onclick=()=>copy(cur.p,$('copy'));$('note').textContent='粗线分隔当前一级目录，同色表示同一分支。点击色块放大，按 Esc 返回上层。未归属差额是卷占用与可读目录合计的差值。';
-items=cur.c.slice().sort((a,b)=>b.b-a.b);items.forEach((a,i)=>{a.idx=i;a.color=tone(a,0)});$('count').textContent=items.length+' 个项目';let prevCount=$('list').childElementCount;$('list').replaceChildren();$('list').scrollTop=0;let arr=items.slice();if($('sort').selectedIndex)arr.sort((a,b)=>a.n.localeCompare(b.n,'zh'));let need=syncing?Math.max(250,prevCount-1):250,offset=0;function more(){let batch=arr.slice(offset,offset+Math.max(250,need));offset+=batch.length;batch.forEach(a=>{let r=el('button',$('list'),null,'row');el('i',r).style.background=tone(a,0);el('b',r,a.n+(a.c.length||a.k>=0?' ›':''));el('span',r,fmt(a.b));el('small',r,pct(a.b/cur.b));link(r,a,a.idx)});if(offset<arr.length){let btn=el('button',$('list'),'继续加载 · 已显示 '+offset+' / '+arr.length,'more');btn.onclick=()=>{btn.remove();more()}}}more();draw()}
+function render(){$('crumb').replaceChildren();let back=el('button',$('crumb'),'←');back.disabled=stack.length===1;back.onclick=()=>go(stack.at(-2));stack.forEach((a,i)=>{if(i)el('small',$('crumb'),'›');let crumb=el('button',$('crumb'),i?a.n:L('首页',"Home"));crumb.onclick=()=>go(a);crumb.oncontextmenu=e=>{e.preventDefault();openMenu(e,a)}});$('path').textContent=cur.p||cur.h||L('点击放大 · 右键查看操作 · Esc 返回上层',"Click to zoom · Right-click for actions · Esc to go up");$('copy').hidden=!cur.p;$('copy').onclick=()=>copy(cur.p,$('copy'));$('note').textContent=L('粗线分隔当前一级目录，同色表示同一分支。点击色块放大，按 Esc 返回上层。未归属差额是卷占用与可读目录合计的差值。',"Thick lines separate top-level folders. Colors group related items. Click to zoom and press Esc to go up. Unaccounted space is the difference between volume usage and readable folders.");
+items=cur.c.slice().sort((a,b)=>b.b-a.b);items.forEach((a,i)=>{a.idx=i;a.color=tone(a,0)});$('count').textContent=items.length+L(' 个项目'," items");let prevCount=$('list').childElementCount;$('list').replaceChildren();$('list').scrollTop=0;let arr=items.slice();if($('sort').selectedIndex)arr.sort((a,b)=>a.n.localeCompare(b.n,locale));let need=syncing?Math.max(250,prevCount-1):250,offset=0;function more(){let batch=arr.slice(offset,offset+Math.max(250,need));offset+=batch.length;batch.forEach(a=>{let r=el('button',$('list'),null,'row');el('i',r).style.background=tone(a,0);el('b',r,a.n+(a.c.length||a.k>=0?' ›':''));el('span',r,fmt(a.b));el('small',r,pct(a.b/cur.b));link(r,a,a.idx)});if(offset<arr.length){let btn=el('button',$('list'),L('继续加载 · 已显示 ',"Load more · Showing ")+offset+' / '+arr.length,'more');btn.onclick=()=>{btn.remove();more()}}}more();draw()}
 $('sort').onchange=render;
 let timer;
 function notice(text){clearTimeout(timer);$('status').textContent=text;$('status').hidden=false;timer=setTimeout(()=>$('status').hidden=true,4800)}
@@ -607,23 +686,23 @@ function openMenu(e,a){menuNode=a;
  link.hidden=win||!folder||location.protocol!=='file:';link.removeAttribute('href');
  if(!link.hidden){
  link.href='file://'+folder.split('/').map(encodeURIComponent).join('/')+(folder==='/'?'':'');
- link.textContent=(a.kind==='file'?'在浏览器中打开所在目录':'在浏览器中打开此目录')+' ↗';
+ link.textContent=(a.kind==='file'?L('在浏览器中打开所在目录',"Open containing folder in browser"):L('在浏览器中打开此目录',"Open folder in browser"))+' ↗';
  link.onclick=()=>closeMenu()
  }
  dir.hidden=!folder;item.hidden=!path||a.kind==='dir';
- item.textContent=a.kind==='file'?'复制文件路径':'复制路径';
+ item.textContent=a.kind==='file'?L('复制文件路径',"Copy file path"):L('复制路径',"Copy path");
  const can=!!(S.live&&a.kind&&parts(a).length);
  $('finder').hidden=!can;$('review').hidden=!can||!S.queue;
  $('review').onclick=()=>{closeMenu();submitRequest({op:'review',parts:parts(a)})};
- $('finder').onclick=async()=>{closeMenu();try{await api({op:'finder',parts:parts(a)});notice(win?'已请求资源管理器定位':'已请求访达定位')}catch{notice('项目已变化或服务不可用，请重新扫描。')}};
+ $('finder').onclick=async()=>{closeMenu();try{await api({op:'finder',parts:parts(a)});notice(win?L('已请求资源管理器定位',"Requested File Explorer"):L('已请求访达定位',"Requested Finder"))}catch{notice(L('项目已变化或服务不可用，请重新扫描。',"Item changed or service unavailable. Rescan to try again."))}};
  function save(value){value=display(value);
  const field=el('textarea',document.body);field.value=value;field.style.cssText='position:fixed;left:0;top:0;opacity:0';field.select();
  let ok=false;try{ok=document.execCommand('copy')}catch{}field.remove();
- if(ok){closeMenu();notice(win?'路径已复制':'路径已复制 · 在访达中按 ⇧⌘G，粘贴并回车')}
- else{closeMenu();window.prompt(win?'请按 Ctrl+C 复制路径':'请按 ⌘C 复制路径',value)}
+ if(ok){closeMenu();notice(win?L('路径已复制',"Path copied"):L('路径已复制 · 在访达中按 ⇧⌘G，粘贴并回车',"Path copied · Press ⇧⌘G in Finder, paste and press Return"))}
+ else{closeMenu();window.prompt(win?L('请按 Ctrl+C 复制路径',"Press Ctrl+C to copy the path"):L('请按 ⌘C 复制路径',"Press ⌘C to copy the path"),value)}
  }
  dir.onclick=()=>save(folder);item.onclick=()=>save(path);
- if(!can&&!folder&&!path){closeMenu();return notice('请选择具体文件或目录')}
+ if(!can&&!folder&&!path){closeMenu();return notice(L('请选择具体文件或目录',"Select a file or folder."))}
  for(const action of m.querySelectorAll('button,a'))if(!action.querySelector('svg'))menuIcon(action);
  m.hidden=false;m.style.left=Math.max(2,Math.min(innerWidth-m.offsetWidth-4,e.clientX))+'px';m.style.top=Math.max(2,Math.min(innerHeight-m.offsetHeight-4,e.clientY))+'px'
 }

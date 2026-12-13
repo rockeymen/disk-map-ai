@@ -71,13 +71,28 @@ class Native:
         try:self.p.stdin.close();self.p.wait(timeout=3)
         except (OSError,subprocess.TimeoutExpired):self.p.terminate()
 
+def chat_error(message,english):
+    if not english:return message[:150]
+    return {
+        '无法读取 Codex 索引。':'Cannot read the Codex index.',
+        '未检测到 Codex CLI。':'Codex CLI was not found.',
+        'Codex CLI 已断开。':'Codex CLI disconnected.',
+        'Codex 未确认删除。':'Codex did not confirm deletion.',
+        '项目列表已变化，请刷新。':'The project list changed. Refresh to continue.',
+        '未指定清理范围。':'Choose which chats to delete.',
+        '该对话正在使用或已变化，请刷新。':'This chat is in use or has changed. Refresh and try again.',
+        '确认已失效，请重新核对。':'Confirmation expired. Review the selection again.',
+        '列表在确认期间已发生变化，未执行删除。请重新核对。':'The selection changed. Nothing was deleted. Review it again.'
+    }.get(message,'Could not verify chat data. Refresh and try again.')
+
 class Chats:
     def __init__(self):
         self.home=Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex').expanduser().resolve()
         self.host=os.environ.get('CODEX_THREAD_ID')
         self.lock=threading.Lock()
         self.plans={}
-    def scan(self):
+    def scan(self,english=False):
+        def label(zh,en):return en if english else zh
         home=self.home
         grouped={}
         for sub in ('sessions','archived_sessions'):
@@ -103,17 +118,17 @@ class Chats:
             files=sorted(grouped.pop(tid,[]))
             if not files:continue
             reason=''
-            if not re.fullmatch(UUID,tid) or not any(Path(f[0]) in (Path(path),Path(path+'.zst')) for f in files):reason='索引待核对'
-            elif tid==self.host:reason='当前对话'
-            elif tid in active or locked(home,tid):reason='使用中'
-            elif pinned:reason='已置顶'
-            elif not cwd or not os.path.isabs(cwd):reason='未关联项目'
+            if not re.fullmatch(UUID,tid) or not any(Path(f[0]) in (Path(path),Path(path+'.zst')) for f in files):reason=label('索引待核对','Check index')
+            elif tid==self.host:reason=label('当前对话','Current chat')
+            elif tid in active or locked(home,tid):reason=label('使用中','In use')
+            elif pinned:reason=label('已置顶','Pinned')
+            elif not cwd or not os.path.isabs(cwd):reason=label('未关联项目','No project')
             root=max((r for r in roots if Path(r)==Path(cwd) or Path(r) in Path(cwd).parents),key=len,default=cwd)
             gid=hashlib.sha256(root.encode()).hexdigest()[:24]
-            group=project.setdefault(gid,dict(key=gid,name=roots.get(root) or Path(root).name or '未关联项目',path=root,items=[],size=0))
+            group=project.setdefault(gid,dict(key=gid,name=roots.get(root) or Path(root).name or label('未关联项目','No project'),path=root,items=[],size=0))
             size=sum(f[-1] for f in files)
             stamp=hashlib.sha256(repr((files,updated,archived,root,cwd,title)).encode()).hexdigest()
-            group['items'].append(dict(id=tid,title=('辅助会话 · '+tid[-8:] if agent else ' '.join((title or '').split())[:78] or '未命名对话 · '+tid[-8:]),updated=updated,size=size,
+            group['items'].append(dict(id=tid,title=(label('辅助会话 · ','Subagent · ')+tid[-8:] if agent else ' '.join((title or '').split())[:78] or label('未命名对话 · ','Untitled · ')+tid[-8:]),updated=updated,size=size,
                 archived=bool(archived),agent=bool(agent),reason=reason,stamp=stamp,segments=len(files)))
             group['size']+=size
         for g in project.values():g['items'].sort(key=lambda t:-t['size'])
@@ -123,7 +138,8 @@ class Chats:
             now=time.monotonic()
             self.plans={k:v for k,v in self.plans.items() if v[0]>now}
             op=req['op']
-            result=self.scan()
+            english=req.get('lang')=='en'
+            result=self.scan(english)
             if op=='codexList':return result
             if op=='codexPrepare':
                 g=next((g for g in result['groups'] if g['key']==req.get('group')),None)
@@ -136,7 +152,7 @@ class Chats:
                 self.plans[key]=(now+120,g['key'],{t['id']:t['stamp'] for t in items})
                 return dict(token=key,items=items,name=g['name'],path=g['path'],skipped=0 if single else len(g['items'])-len(items))
             plan=self.plans.pop(req.get('token'),None)
-            if not plan or req.get('confirm')!='删除聊天':raise ValueError('确认已失效，请重新核对。')
+            if not plan or req.get('confirm')!=('DELETE CHATS' if english else '删除聊天'):raise ValueError('确认已失效，请重新核对。')
             _,gid,selected=plan
             valid=self.valid(result,gid,selected)
             if len(valid)!=len(selected):raise ValueError('列表在确认期间已发生变化，未执行删除。请重新核对。')
