@@ -1,0 +1,101 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Codex专清工具 · 磁盘空间地图</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fc;color:#142c4e;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1550px;margin:auto;padding:9px 1vw;display:flex;flex-direction:column;gap:8px;height:100dvh;min-height:520px}
+header,.line{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}header>div{display:flex;align-items:center;gap:10px}a,button,input{font:inherit;text-decoration:none;color:#1854ae;background:white;border:1px solid #d4dfef;padding:5px 9px;cursor:pointer}button:hover,a:hover{background:#edf4ff}button:disabled{opacity:.5;cursor:not-allowed}h1{font-size:19px;margin:0}h2{font-size:17px;margin:0;overflow-wrap:anywhere}small,.muted{color:#60738f;font-size:12px;line-height:1.6}strong{font-weight:600}#summary{font-weight:600;color:#154daa}
+.split{display:grid;grid-template-columns:minmax(260px,31%) minmax(0,1fr);gap:8px;min-height:0;flex:1}
+section{display:flex;min-width:0;min-height:0;flex-direction:column;border:1px solid #d7e2f1;background:white}
+#summary{margin-left:auto;font-size:13px}
+.top{display:flex;align-items:center;gap:10px;padding:6px 12px;min-height:46px;border-bottom:1px solid #dfe6ef}
+.top h2{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+input{width:100%;min-width:0;cursor:text;color:#152e50}
+#search{flex:1;font-size:13px}#batch{margin-left:auto}
+.list{overflow:auto;min-height:0;flex:1}.project,.thread{background:white;color:inherit;display:block;text-align:left;width:100%;padding:9px 12px;border:0;border-bottom:1px solid #e6ebf2}.project.selected{background:#eaf2ff;box-shadow:inset 4px 0 #225dc9}.project .line{flex-wrap:nowrap}
+.line strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.size{white-space:nowrap;color:#1758bd;font-weight:600}
+.track{height:5px;background:#e5ecf7;margin:6px 0 0;overflow:hidden}.fill{height:100%;background:#3979df}
+.thread{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,21%) 92px;align-items:center;gap:16px}.thread strong{overflow-wrap:anywhere;line-height:1.5}.thread small{display:block;margin-top:4px}.thread:hover{background:#f7faff}.thread .size{text-align:right}
+.danger{color:#b7293d;border-color:#efc9cf;white-space:nowrap;font-size:13px}.danger:hover{background:#fff1f3}.locked{color:#6e7e98;text-align:center;font-size:12px;background:#f1f4f8;padding:7px 0}
+dialog{border:1px solid #dbe4ef;padding:22px;width:min(520px,94vw);color:inherit;max-height:92vh;overflow:auto;line-height:1.6}dialog::backdrop{background:#0c1e3b80}dialog h2,.warn{color:#aa1731}dialog input{margin:6px 0 14px}#selection{background:#f5f7fb;max-height:155px;overflow:auto;margin:10px 0;padding:5px 10px;overflow-wrap:anywhere}#selection div{padding:3px 0;border-bottom:1px solid #dce5ef}
+#commit{background:#b52039;color:white;border:0}#msg{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);background:#fff4f4;color:#9a2135;border:1px solid #efc9cf;padding:7px 12px;max-width:96vw;line-height:1.5;z-index:2;cursor:pointer}#msg:empty{display:none}footer{font-size:12px;color:#536782;line-height:1.6}.empty{padding:20px;color:#657895}#return{white-space:nowrap}
+@media(max-width:780px){main{height:auto;padding:12px;gap:10px}.split{grid-template-columns:minmax(0,1fr);min-width:0}.thread{gap:8px;grid-template-columns:minmax(0,1fr) 85px}.thread>div:first-child{grid-column:1/-1}.thread .size{text-align:left}#projects{max-height:250px}header>div{gap:8px}h1{font-size:17px}a,button{padding:7px 8px}header{gap:6px}#summary{order:3;width:100%;font-size:12px}main{padding:6px}.top{padding:5px 8px}#refresh{font-size:12px}}
+</style>
+<main><header><div><a href="./" id="return">← 磁盘地图</a><h1>Codex专清工具</h1></div><span id="summary">正在读取本机索引…</span><button id="refresh">刷新统计</button></header>
+<div id="msg" role="status"></div>
+<div class="split"><section><div class="top"><h2 title="按占用从大到小">项目</h2><input id="search" type="search" aria-label="搜索项目" placeholder="搜索项目名称或路径"></div><div class="list" id="projects"></div></section>
+<section id="detail"><div class="top"><h2 id="projectTitle">项目对话</h2><button class="danger" disabled id="batch">删除此项目的聊天</button></div><div class="list" id="threads"></div></section></div>
+<footer>按 Codex 登记的项目根目录分组，未匹配的按对话工作目录分组。统计独立会话文件的磁盘占用，含归档、压缩和分段文件。共享数据库不分摊，实际释放空间可能不同。当前、使用中或置顶的对话会保留。<span id="unmatched"></span></footer></main>
+<dialog id="confirm"><h2>确认永久删除聊天？</h2><p id="description"></p><small id="where" style="overflow-wrap:anywhere"></small><div id="selection"></div>
+<p><b>项目本身和目录中的文件不会删除。</b><br><span class="warn">仅删除以上 Codex 对话。无法撤销，不经过废纸篓。</span></p>
+<label>输入「删除聊天」确认<input id="phrase" autocomplete="off" placeholder="删除聊天"></label>
+<div class="line"><button id="cancel" autofocus>取消</button><button disabled id="commit">永久删除聊天</button></div></dialog>
+<script>
+const $=id=>document.getElementById(id),fmt=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(2)+' MB':b>=1024?(b/1024).toFixed(1)+' KB':b+' B';
+const add=(p,tag,cls,text)=>{let e=document.createElement(tag);e.className=cls;e.textContent=text??'';p.append(e);return e};
+const sum=arr=>arr.reduce((n,x)=>n+x.size,0);
+let groups=[],chosen,plan,busy=false;
+function graph(p,n,max){let t=add(p,'div','track');add(t,'div','fill').style.width=(max?100*n/max:0)+'%'}
+async function api(op,data={}){const res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})});if(!res.ok)throw Error('请求失败，请刷新后重试。');let result=await res.json();if(result.problem)throw Error(result.problem);return result}
+function renderProjects(){
+ let l=$('projects');l.replaceChildren();const q=$('search').value.trim().toLowerCase();
+ let shown=groups.filter(g=>(g.name+' '+g.path).toLowerCase().includes(q));
+ if(!shown.includes(chosen)){chosen=shown[0];reset()}
+ if(!shown.length)add(l,'div','empty','没有匹配的项目');
+ for(let g of shown){
+  let b=add(l,'button','project'+(chosen===g?' selected':''));b.title=g.path+' · '+g.items.length+' 条对话';
+  let h=add(b,'div','line');add(h,'strong','',g.name);add(h,'span','size',fmt(g.size));graph(b,g.size,groups[0].size);
+  b.onclick=()=>{if(busy)return;chosen=g;reset();renderProjects();if(innerWidth<781)$('detail').scrollIntoView({behavior:'smooth'})}
+ }
+ renderThreads()
+}
+function reset(){$('threads').scrollTop=0}
+function renderThreads(){
+ let l=$('threads');l.replaceChildren();$('batch').disabled=true;
+ $('projectTitle').textContent=chosen?.name||'项目对话';$('projectTitle').title=chosen?.path||'';
+ if(!chosen)return;
+ const items=chosen.items;
+ $('batch').disabled=busy||!items.some(t=>!t.reason);
+ $('batch').title='清理这个项目下未受保护的所有聊天';
+ if(!items.length)add(l,'div','empty','没有匹配的对话');
+ for(let t of items){
+  const r=add(l,'div','thread'),desc=add(r,'div','');add(desc,'strong','',t.title);
+  let date=new Date(t.updated*1000).toLocaleString('zh-CN',{hour12:false});
+  let meta=add(desc,'small','',(t.archived?'已归档 · ':'')+date+' · '+t.id.slice(-8)+(t.segments>1?' · '+t.segments+' 个分段':''));meta.title=t.id;
+  const size=add(r,'div','size',fmt(t.size));graph(size,t.size,chosen.items[0].size);
+  if(t.reason)add(r,'span','locked',t.reason);
+  else{let b=add(r,'button','danger','删除对话');b.disabled=busy;b.onclick=()=>prepare(t.id)}
+ }
+}
+let timer;
+function message(text){
+ clearTimeout(timer);$('msg').textContent=text;
+ if(text)timer=setTimeout(()=>message(''),8000)
+}
+$('msg').onclick=()=>message('');
+async function load(msg=''){
+ $('refresh').disabled=true;
+ try{let data=await api('codexList');groups=data.groups;chosen=groups.find(g=>g.key===chosen?.key)||groups[0];
+ $('summary').textContent=groups.length+' 个项目 · '+groups.reduce((n,g)=>n+g.items.length,0)+' 条对话 · '+fmt(sum(groups));
+ $('unmatched').textContent=data.unmatched?' 未匹配记录 '+fmt(data.unmatched)+' 已保留。':'';
+ renderProjects();message(msg)}
+ catch(e){message(e.message);$('summary').textContent='未能加载索引'}finally{$('refresh').disabled=false}
+}
+async function prepare(thread){
+ if(busy||!chosen)return;let group=chosen.key;busy=true;
+ try{plan=await api('codexPrepare',{group,scope:thread?'thread':'project',thread});
+ if(group!==chosen?.key)return;
+ $('description').textContent=plan.name+' · 将删除 '+plan.items.length+' 条对话，涉及 '+fmt(sum(plan.items))+(plan.skipped?'，另保留 '+plan.skipped+' 条受保护对话。':'。');
+ $('where').textContent=plan.path;$('selection').replaceChildren();
+ for(let t of plan.items)add($('selection'),'div','',t.title+' · '+t.id.slice(-8)+' · '+fmt(t.size));
+ $('phrase').value='';$('commit').disabled=true;$('confirm').showModal()
+ }catch(e){message(e.message)}finally{busy=false}
+}
+$('cancel').onclick=()=>$('confirm').close();
+$('phrase').oninput=()=>{$('commit').disabled=$('phrase').value!=='删除聊天'};
+$('commit').onclick=async()=>{
+ if(busy||!plan||$('phrase').value!=='删除聊天')return;
+ busy=true;$('confirm').close();message('');$('summary').textContent='正在删除聊天…';$('refresh').disabled=true;renderThreads();
+ try{let r=await api('codexCommit',{token:plan.token,confirm:'删除聊天'});busy=false;await load(r.unconfirmed?r.unconfirmed+' 条删除结果未确认，请刷新检查。':'')}
+ catch(e){busy=false;await load(e.message+' 请核对最新列表。')}
+ finally{busy=false;plan=null}
+};
+$('refresh').onclick=()=>load();$('search').oninput=renderProjects;$('batch').onclick=()=>prepare(null);load()
+</script></html>

@@ -1,0 +1,8 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.json
+*.jsonl
+*.sqlite*
+.env*
+*.zip
