@@ -28,9 +28,9 @@ The map and AI replies follow your browser language. Terminal messages follow yo
 
 ## Changes
 
-The first AI request asks whether the current CLI may receive the selected name and up to eight direct child names with their sizes. Categories only keeps these names local. Cancel sends nothing. The choice lasts for this service session unless you check “Don’t ask again” to save it locally per host. Use Name sharing to change it. Follow-up text goes to the CLI as entered. Changing modes separates conversation context. File contents and absolute paths are not automatically sent. Codex Cleanup shows processing progress, elapsed time and verified results.
+The first AI request asks whether the current CLI may receive the selected name and up to eight direct child names with their sizes. Cancel sends nothing. The choice lasts for this service session unless you check “Don’t ask again” to save it locally per host. Use Name sharing to revoke permission. Follow-up text goes to the CLI as entered. File contents and absolute paths are not automatically sent. Codex Cleanup shows processing progress, elapsed time and verified results.
 
-Changes sorts by signed growth first. Click Change to reverse the order. With AI enabled, select AI analysis on a row to send names or categories according to your choice, plus before/after sizes to the host CLI. Follow up in the shared conversation on the right. Codex Cleanup supports selecting multiple eligible chats within a project. Verify the list and type the confirmation phrase before deletion.
+Changes sorts by signed growth first. Click Change to reverse the order. With AI enabled, select AI analysis on a row to send approved names and categories, plus before/after sizes to the host CLI. Follow up in the shared conversation on the right. Codex Cleanup supports selecting multiple eligible chats within a project. Verify the list and type the confirmation phrase before deletion.
 
 Switch between Disk Map, Changes and Codex Cleanup (when available) at the top left. The map depth and suggestion controls sit beside the breadcrumb. Select an earlier scan, filter by growth or decrease, search paths and drill into folders. The first scan sets a baseline. A successful rescan adds a record. Refresh does not.
 
@@ -60,7 +60,7 @@ On Windows use `py -3` or `python` in place of `python3`. Append `--root "absolu
 
 - Python 3.9+ with the standard library and a modern browser supporting DecompressionStream. macOS scans the APFS data volume. Windows scans one drive at a time using native Python. Windows paths have been simulated. Native Windows testing is still pending.
 - The disk scan reads filesystem metadata locally. Keep snapshots, offline HTML and private links confidential. Permissions, shared blocks and changes during scanning affect totals.
-- Browsing requires no model calls. An AI review sends approved names or category labels and sizes through your host CLI. Follow-ups include your question and recent conversation context. Account usage charges may apply. Keep sensitive information out of prompts.
+- Browsing requires no model calls. An AI review sends approved names, category labels and sizes through your host CLI. Follow-ups include your question and recent conversation context. Account usage charges may apply. Keep sensitive information out of prompts.
 - AI features require a compatible, signed-in CLI. The map works without it. Your host may ask for permission to install, access folders or start a local service.
 
 [Download ZIP](https://github.com/rockeymen/disk-map-ai/archive/refs/heads/main.zip) · [MIT License](LICENSE)

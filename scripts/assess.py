@@ -100,8 +100,8 @@ class Reviews:
         with self.guard:
             if 'mode' in req:
                 mode=req['mode']
-                if mode not in ('names','categories'):raise ValueError
-                if req.get('remember') is True:
+                if mode not in ('names','reset'):raise ValueError
+                if mode=='names' and req.get('remember') is True:
                     self.preference.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
                     with tempfile.NamedTemporaryFile(dir=self.preference.parent,delete=False) as f:
                         f.write(mode.encode('ascii'))
@@ -109,11 +109,11 @@ class Reviews:
                     self.session_mode=None
                 else:
                     self.preference.unlink(missing_ok=True)
-                    self.session_mode=mode
+                    self.session_mode=mode if mode=='names' else None
             try:saved=self.preference.read_text(encoding='ascii').strip()
             except (OSError,UnicodeError):saved=None
-            mode=self.session_mode or saved
-            return dict(mode=mode if mode in ('names','categories') else None,remember=bool(mode and not self.session_mode))
+            mode=self.session_mode or (saved if saved=='names' else None)
+            return dict(mode=mode,remember=bool(mode and not self.session_mode))
 
     def snapshot(self):
         with self.guard:return [{k:v for k,v in j.items() if k not in ('summary','rows')} for j in self.jobs]

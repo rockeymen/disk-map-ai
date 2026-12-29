@@ -187,7 +187,8 @@ main>.panel,#changes,#chatFrame{border-top:1px solid #c5d3e9}
 #namePolicy::backdrop{background:#10294a66}
 #namePolicy strong{font-size:18px}
 #namePolicy p{line-height:1.65;margin:12px 0}
-#namePolicy label{display:flex;align-items:center;gap:6px;font-size:13px}
+#namePolicy label{display:flex;align-items:center;justify-content:flex-start;gap:7px;width:fit-content;margin:0 auto 0 0;padding:0;cursor:pointer;font-size:14px;text-align:left}
+#namePolicy label input[type=checkbox]{flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;accent-color:#1b5bcc;cursor:pointer}
 #namePolicy .bar{margin-top:18px;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 #namePolicy button{padding:8px 12px;color:#174eaa;background:#eef4ff}
 #namePolicy #allowNames{background:#1558c8;color:white}
@@ -707,30 +708,33 @@ const rememberLabel=el('label',nameDialog),rememberNames=el('input',rememberLabe
 rememberNames.type='checkbox';rememberLabel.append(L('以后不再提示','Don’t ask again'));
 const permissionButtons=el('div',nameDialog,null,'bar');
 const cancelNames=el('button',permissionButtons,L('取消','Cancel'));cancelNames.autofocus=true;
-const hideNames=el('button',permissionButtons,L('仅发送分类','Categories only'));
+
 const allowNames=el('button',permissionButtons,L('允许发送名称','Allow names'));allowNames.id='allowNames';
 const settings=el('button',$('composer'),L('名称权限','Name sharing'));settings.id='privacySettings';
 async function nameChoice(edit=false){
  const pref=await api({op:'namePolicy'});
- if(!edit&&pref.mode)return pref.mode;
+ if(!edit&&pref.mode==='names')return pref.mode;
  if(nameDialog.open)return;
- rememberNames.checked=!!pref.remember;
- permissionTitle.textContent=edit?L('名称权限 · ','Name sharing · ')+(pref.mode==='names'?L('已允许','Allowed'):pref.mode==='categories'?L('仅分类','Categories only'):L('未设置','Not set')):L('允许将文件和文件夹名称发给 AI 吗？','Share file and folder names with AI?');
+ const revoke=edit&&pref.mode==='names';
+ rememberLabel.hidden=revoke;rememberLabel.style.display=revoke?'none':'flex';
+ rememberNames.checked=false;
+ allowNames.textContent=revoke?L('撤销授权','Revoke access'):L('允许发送名称','Allow names');
+ permissionTitle.textContent=edit?L('名称权限 · ','Name sharing · ')+(pref.mode==='names'?L('已允许','Allowed'):L('未设置','Not set')):L('允许将文件和文件夹名称发给 AI 吗？','Share file and folder names with AI?');
  const choice=await new Promise(resolve=>{
   nameDialog.returnValue='';
   nameDialog.onclose=()=>resolve(nameDialog.returnValue);
   cancelNames.onclick=()=>nameDialog.close('');
-  hideNames.onclick=()=>nameDialog.close('categories');
-  allowNames.onclick=()=>nameDialog.close('names');
+
+  allowNames.onclick=()=>nameDialog.close(revoke?'reset':'names');
   nameDialog.showModal()
  });
  if(!choice)return;
  const saved=await api({op:'namePolicy',mode:choice,remember:rememberNames.checked});
- if(saved.mode!==choice)throw Error();
+ if(saved.mode!==(choice==='reset'?null:choice))throw Error();
  return choice
 }
 settings.onclick=async()=>{
- try{const mode=await nameChoice(true);if(mode)notice(mode==='names'?L('已允许发送名称','Name sharing enabled'):L('仅发送分类和大小','Categories and sizes only'))}
+ try{const mode=await nameChoice(true);if(mode)notice(mode==='names'?L('已允许发送名称','Name sharing enabled'):L('已撤销授权，下次分析前会再次询问','Permission revoked. You’ll be asked again before analysis.'))}
  catch{notice(L('无法保存权限','Could not save settings'))}
 };
 async function submitRequest(body,typed=false){
