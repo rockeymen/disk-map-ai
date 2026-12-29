@@ -634,14 +634,21 @@ function systemTips(){
  $('swapAge').textContent=age;
  $('swapInfo').textContent=h.swap===0?L('目前没有使用交换内存，无需处理。',"No swap in use. No action needed."):h.swap==null?L('在「活动监视器」的「内存」页查看交换空间使用量。',"Check Memory in Activity Monitor for swap usage."):L('长时间运行且内存紧张时，交换空间可能增大。保存工作后退出闲置应用，方便时重启。释放量会随负载变化，请勿手动删除交换文件。',"Swap can grow under memory pressure. Save your work and close idle apps. Restart when convenient. Never delete swap files manually.");
  if(win)$('swapInfo').textContent=L('分页文件由 Windows 管理。内存紧张时可退出闲置应用，请勿手动删除 pagefile.sys。',"Windows manages the paging file. Close idle apps if memory is low. Never delete pagefile.sys manually.");
- $('trashSize').textContent=h.trash==null?(h.trashState==='denied'?L('无读取权限',"Access denied"):L('容量未知',"Size unknown")):fmt(h.trash);
- $('trashInfo').textContent=win?L('当前用户各盘回收站合计。先还原要保留的项目，再按需清空。',"Total across drives for this account. Restore anything you want to keep before emptying the Recycle Bin."):h.trash===0?L('当前用户在启动盘上的废纸篓为空。',"Trash on your startup disk is empty."):(h.trash==null?L('无法统计启动盘废纸篓。',"Cannot measure Trash on the startup disk. "):L('仅统计当前用户的启动盘废纸篓。',"Only your startup disk is included. "))+L('从程序坞打开废纸篓，先还原要保留的项目。确认不再需要后再清空，清空后无法从废纸篓恢复。',"Open Trash from the Dock and restore items you want to keep. Emptying Trash is permanent.");
+ const verify=h.trashState==='verify',source=win?(h.trashSource==='explorer'?L('资源管理器','File Explorer'):L('各盘回收站','All Recycle Bins')):h.trashSource==='finder'?L('访达汇总','Finder total'):L('启动盘','Startup disk');
+ const label=$('trashSize');
+ label.textContent=verify?L('待核实','Check size'):h.trash==null?(h.trashState==='denied'?L('无读取权限','Access denied'):L('容量未知','Size unknown')):fmt(h.trash);
+ label.style.color=verify?'#ae4b0a':'';
+ $('trashMeta').textContent=h.trashCount==null?'':source+' · '+h.trashCount.toLocaleString(locale)+L(' 项',h.trashCount===1?' item':' items');
+ const open=win?L('请在资源管理器中核对回收站。','Check the Recycle Bin in File Explorer.'):L('请在访达中核对废纸篓。','Check Trash in Finder.');
+ $('trashInfo').textContent=verify?L('显示 0 项，但系统报告 ','No items, but the system reports ')+fmt(h.trashReported)+L('，可能是旧数据。',' (possibly stale). ')+open:
+  h.trash==null?open:h.trashCount===0?L('当前未发现项目。','No items reported.'):
+  (h.trashSource==='finder'?L('访达汇总可能包含外接磁盘。','Finder may include external disks. '):'')+L('先还原要保留的项目，清空后无法撤销。','Restore items you want to keep. Emptying is permanent.');
 }
 function addSystemTips(){
  for(let [name,key] of [[win?L('分页文件使用量',"Paging file usage"):L('交换内存',"Swap memory"),'swap'],[win?L('回收站',"Recycle Bin"):L('废纸篓',"Trash"),'trash']]){
   const box=el('div',$('tips'),null,'advice'),line=el('div',box,null,'bar');
   box._sys=key;el('strong',line,name);el('span',line,'','healthValue').id=key+'Size';
-  if(key==='swap')el('small',box).id='swapAge';
+  el('small',box).id=key==='swap'?'swapAge':'trashMeta';
   el('p',box).id=key+'Info'
  }
  systemTips()

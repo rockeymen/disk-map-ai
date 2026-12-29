@@ -58,6 +58,8 @@ On Windows use `py -3` or `python` in place of `python3`. Append `--root "absolu
 
 ## Requirements and privacy
 
+On macOS, the map checks the current user’s Trash on the startup disk first. If unavailable, it asks Finder for totals, which may include external drives. macOS may ask for permission to control Finder. Windows queries the current user’s Recycle Bin across drives and falls back to File Explorer. A nonzero size with zero items is flagged for review. Missing sizes stay unknown.
+
 - Python 3.9+ with the standard library and a modern browser supporting DecompressionStream. macOS scans the APFS data volume. Windows scans one drive at a time using native Python. Windows paths have been simulated. Native Windows testing is still pending.
 - The disk scan reads filesystem metadata locally. Keep snapshots, offline HTML and private links confidential. Permissions, shared blocks and changes during scanning affect totals.
 - Browsing requires no model calls. An AI review sends approved names, category labels and sizes through your host CLI. Follow-ups include your question and recent conversation context. Account usage charges may apply. Keep sensitive information out of prompts.
