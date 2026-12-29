@@ -183,6 +183,15 @@ main>.panel,#changes,#chatFrame{border-top:1px solid #c5d3e9}
 #changes .controls{gap:6px}
 #changes .controls strong{font-size:16px}
 @media(max-width:900px){#changes{flex-direction:column;overflow:visible}#changes aside{height:430px;width:100%;border-left:none;border-top:1px solid #cfdaed}#changeList{flex:none;height:75vh}}
+#namePolicy{width:min(445px,94vw);padding:22px;border:1px solid #b8cbe8;color:#152e50}
+#namePolicy::backdrop{background:#10294a66}
+#namePolicy strong{font-size:18px}
+#namePolicy p{line-height:1.65;margin:12px 0}
+#namePolicy label{display:flex;align-items:center;gap:6px;font-size:13px}
+#namePolicy .bar{margin-top:18px;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+#namePolicy button{padding:8px 12px;color:#174eaa;background:#eef4ff}
+#namePolicy #allowNames{background:#1558c8;color:white}
+#composer #privacySettings{border:0;background:none;padding:3px 0;color:#195ab9;font-size:12px}
 </style>
 <main><header><div class="flex"><div class="logo"><i></i><i></i><i></i></div><div id="primary"><button id="mapTab" aria-pressed="true">磁盘地图</button><button id="changeTab" hidden>变化分析</button><button id="codexLink" hidden>Codex 专清</button></div></div><div class="diskGroup"><button hidden id="rescan" title="由本机 Agent 的扫描工具重新扫描原范围，完成后自动更新地图">重新扫描</button><button hidden id="refresh" title="立即核对当前目录的移除情况和磁盘可用空间" aria-label="刷新"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg>刷新</button><div class="disk"><div class="bar"><small>Macintosh HD</small><small id="cap"></small></div><div class="track"><i id="used"></i></div><div class="bar"><small id="usedText"></small><small id="available"></small><small id="percent"></small></div></div></div></header>
 <section class="panel"><div class="routeBar"><div id="crumb"></div><div id="maskNote" hidden></div><span class="contextHint">右键选择更多功能</span><div id="tools"><label class="toggle"><input type="checkbox" id="showTips">在图上展示清理建议</label><div id="depthBox"><button id="depth" value="4" aria-label="显示层数" aria-haspopup="menu" aria-expanded="false" aria-controls="depthOptions">层数 <b id="depthValue">4</b></button><div id="depthOptions" role="menu" aria-label="选择层数" hidden></div></div></div></div><div class="grid"><div id="map"></div><aside><div id="side"><button>占用明细</button><button class="on">清理建议</button><button id="reportTab" hidden>AI 评估</button></div><div id="reports" hidden role="log" aria-live="polite"></div><div id="composer" hidden><div class="entry"><textarea id="question" rows="1" maxlength="2000" aria-label="向 AI 提问" placeholder="继续提问…" title="回车发送，Shift + 回车换行"></textarea><button id="sendChat" disabled>发送</button></div><small>只读对话 · 提问将发给 <span id="provider"></span>，使用账号额度</small></div><div id="tips" hidden></div><div id="order" class="bar" style="padding:0 5px 8px"><strong id="count"></strong><select id="sort" aria-label="排序"><option>容量从大到小</option><option>名称顺序</option></select></div><div id="navPath"><input id="goto" placeholder="粘贴路径直达…" aria-label="目录路径"><button id="jump">前往</button></div><div id="list"></div></aside></div>
@@ -676,16 +685,53 @@ function updateInput(){
  input.style.height='auto';input.style.height=Math.min(108,Math.max(40,input.scrollHeight+2))+'px';
  $('sendChat').disabled=sending||!input.value.trim()
 }
+const nameDialog=el('dialog',document.body);nameDialog.id='namePolicy';
+const permissionTitle=el('strong',nameDialog,L('允许将文件和文件夹名称发给 AI 吗？','Share file and folder names with AI?'));
+permissionTitle.id='permissionTitle';nameDialog.setAttribute('aria-labelledby',permissionTitle.id);
+el('p',nameDialog,L('通过 ','Via ')+S.cli+L(' 发送所选项目名称、最多 8 个主要直属子项的名称和占用数据。名称可能包含隐私信息。不会自动发送完整路径或文件内容。',' the AI receives the selected name, up to eight direct child names and size information. Names can be sensitive. Full paths and file contents are not automatically shared.'));
+el('p',nameDialog,L('追问会带上你输入的文字和近期对话。选择适用于本次服务，可在「名称权限」中更改。','Follow-ups include your text and recent conversation. This choice applies to this session. Change it in Name sharing.'),'muted');
+const rememberLabel=el('label',nameDialog),rememberNames=el('input',rememberLabel);
+rememberNames.type='checkbox';rememberLabel.append(L('以后不再提示','Don’t ask again'));
+const permissionButtons=el('div',nameDialog,null,'bar');
+const cancelNames=el('button',permissionButtons,L('取消','Cancel'));cancelNames.autofocus=true;
+const hideNames=el('button',permissionButtons,L('仅发送分类','Categories only'));
+const allowNames=el('button',permissionButtons,L('允许发送名称','Allow names'));allowNames.id='allowNames';
+const settings=el('button',$('composer'),L('名称权限','Name sharing'));settings.id='privacySettings';
+async function nameChoice(edit=false){
+ const pref=await api({op:'namePolicy'});
+ if(!edit&&pref.mode)return pref.mode;
+ if(nameDialog.open)return;
+ rememberNames.checked=!!pref.remember;
+ permissionTitle.textContent=edit?L('名称权限 · ','Name sharing · ')+(pref.mode==='names'?L('已允许','Allowed'):pref.mode==='categories'?L('仅分类','Categories only'):L('未设置','Not set')):L('允许将文件和文件夹名称发给 AI 吗？','Share file and folder names with AI?');
+ const choice=await new Promise(resolve=>{
+  nameDialog.returnValue='';
+  nameDialog.onclose=()=>resolve(nameDialog.returnValue);
+  cancelNames.onclick=()=>nameDialog.close('');
+  hideNames.onclick=()=>nameDialog.close('categories');
+  allowNames.onclick=()=>nameDialog.close('names');
+  nameDialog.showModal()
+ });
+ if(!choice)return;
+ const saved=await api({op:'namePolicy',mode:choice,remember:rememberNames.checked});
+ if(saved.mode!==choice)throw Error();
+ return choice
+}
+settings.onclick=async()=>{
+ try{const mode=await nameChoice(true);if(mode)notice(mode==='names'?L('已允许发送名称','Name sharing enabled'):L('仅发送分类和大小','Categories and sizes only'))}
+ catch{notice(L('无法保存权限','Could not save settings'))}
+};
 async function submitRequest(body,typed=false){
  if(sending)return;
- sending=true;updateInput();panel(2);
- if(innerWidth<=900)$('side').scrollIntoView({block:'start'});
+ sending=true;updateInput();settings.disabled=true;
  try{
+  body.mode=await nameChoice();if(!body.mode)return;
+  panel(2);
+  if(innerWidth<=900)$('side').scrollIntoView({block:'start'});
   const pending=await api(body);
   if(typed&&input.value.trim()===body.question)input.value='';
   follow=true;await reports();reachEnd()
  }catch{notice(L('提交失败，请检查本地连接、目录状态或稍后重试。',"Could not send. Check the local connection and folder, then try again."))}
- finally{sending=false;updateInput();if(typed)input.focus()}
+ finally{settings.disabled=false;sending=false;updateInput();if(typed)input.focus()}
 }
 function sendChat(){const question=input.value.trim();if(question&&!sending)submitRequest({op:'chat',question},true)}
 input.oninput=updateInput;

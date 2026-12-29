@@ -178,15 +178,21 @@ def main():
                 op=req['op']
                 if length>16384 and op!='codexPrepare':raise ValueError
                 english=req.get('lang')=='en'
-                if chats and op in ('codexList','codexPrepare','codexCommit'):
+                if chats and op in ('codexList','codexPrepare','codexCommit','codexProgress'):
                     try:out=chats.api(req)
                     except ValueError as exc:out=dict(problem=chat_error(str(exc),english))
                     except Exception:out=dict(problem='Check your Codex version and local index, then refresh.' if english else '无法核实对话状态，请检查 Codex 版本和本地索引后刷新。')
                     return self.send(200,encode(out).encode())
+                if op=='namePolicy' and opt.queue:
+                    return self.send(200,encode(reviews.policy(req)).encode())
+                if op in ('review','changeReview','chat'):
+                    mode=reviews.policy({})['mode']
+                    if not opt.queue or not mode or mode!=req.get('mode'):raise ValueError
+                    names=mode=='names'
                 if op=='history':
                     return self.send(200,encode(history.compare(summary)).encode())
                 if op=='chat' and opt.queue:
-                    return self.send(200,encode(reviews.chat(req['question'],english)).encode())
+                    return self.send(200,encode(reviews.chat(req['question'],english,names)).encode())
                 if op=='reports':return self.send(200,encode(reviews.snapshot()).encode())
                 with live.catalog:
                     if req.get('version',generation)!=generation:
@@ -206,7 +212,7 @@ def main():
                     if op=='changeReview':
                         if not opt.queue:raise ValueError
                         change,children=history.change(summary,req['baseline'],req['key'])
-                        job=reviews.change(req['key'][1:].split('/'),change,children,english)
+                        job=reviews.change(req['key'][1:].split('/'),change,children,english,names)
                         return self.send(200,encode(job).encode())
                     if op=='sync':
                         result=live.sync(req)
@@ -224,7 +230,7 @@ def main():
                     else:
                         if not opt.queue:raise ValueError
                         record=dict(id=secrets.token_hex(6),time=int(time.time()),path=str(p),inode=st.st_ino,device=st.st_dev,modified_ns=st.st_mtime_ns,bytes=size,action='review_for_trash')
-                        job=reviews.submit(req['parts'],p,st,record,opt.queue,english)
+                        job=reviews.submit(req['parts'],p,st,record,opt.queue,english,names)
                         return self.send(200,encode(job).encode())
                     return self.send(200,b'{}')
             except (OSError,TypeError,KeyError,ValueError,subprocess.SubprocessError):return self.send(400,b'{}')

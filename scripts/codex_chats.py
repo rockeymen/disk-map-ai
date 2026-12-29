@@ -91,6 +91,7 @@ class Chats:
         self.host=os.environ.get('CODEX_THREAD_ID')
         self.lock=threading.Lock()
         self.plans={}
+        self.progress=None
     def scan(self,english=False):
         def label(zh,en):return en if english else zh
         home=self.home
@@ -134,55 +135,74 @@ class Chats:
         for g in project.values():g['items'].sort(key=lambda t:-t['size'])
         return dict(groups=sorted(project.values(),key=lambda g:-g['size']),unmatched=sum(f[-1] for fs in grouped.values() for f in fs))
     def api(self,req):
+        # Keep polling independent of the long-running mutation lock.
+        if req['op']=='codexProgress':
+            status=self.progress
+            if not status:return {'active':False}
+            return dict(status,elapsed=int(time.monotonic()-status['start']))
         with self.lock:
-            now=time.monotonic()
-            self.plans={k:v for k,v in self.plans.items() if v[0]>now}
-            op=req['op']
-            english=req.get('lang')=='en'
+            if req['op']!='codexCommit':return self._locked(req)
+            try:return self._locked(req)
+            finally:
+                if self.progress:self.progress=dict(self.progress,active=False)
+
+    def _locked(self,req):
+        now=time.monotonic()
+        self.plans={k:v for k,v in self.plans.items() if v[0]>now}
+        op=req['op']
+        english=req.get('lang')=='en'
+        if op=='codexList':return self.scan(english)
+        if op not in ('codexPrepare','codexCommit'):raise ValueError
+        if op=='codexPrepare':
             result=self.scan(english)
-            if op=='codexList':return result
-            if op=='codexPrepare':
-                g=next((g for g in result['groups'] if g['key']==req.get('group')),None)
-                if not g:raise ValueError('项目列表已变化，请刷新。')
-                single=req.get('thread')
-                scope=req.get('scope')
-                if scope=='project' and single is None and 'threads' not in req:
-                    wanted=None
-                elif scope=='thread' and 'threads' not in req and isinstance(single,str) and re.fullmatch(UUID,single):
-                    wanted={single}
-                elif scope=='selection' and single is None:
-                    ids=req.get('threads')
-                    if not isinstance(ids,list) or not ids or not all(isinstance(i,str) and re.fullmatch(UUID,i) for i in ids) or len(set(ids))!=len(ids):
-                        raise ValueError('未指定清理范围。')
-                    wanted=set(ids)
-                else:raise ValueError('未指定清理范围。')
-                items=[t for t in g['items'] if not t['reason'] and (wanted is None or t['id'] in wanted)]
-                if not items or (wanted is not None and len(items)!=len(wanted)):raise ValueError('该对话正在使用或已变化，请刷新。')
-                key=secrets.token_urlsafe(32)
-                self.plans[key]=(now+120,g['key'],{t['id']:t['stamp'] for t in items})
-                return dict(token=key,items=items,name=g['name'],path=g['path'],skipped=0 if wanted is not None else len(g['items'])-len(items))
-            plan=self.plans.pop(req.get('token'),None)
-            if not plan or req.get('confirm')!=('DELETE CHATS' if english else '删除聊天'):raise ValueError('确认已失效，请重新核对。')
-            _,gid,selected=plan
-            valid=self.valid(result,gid,selected)
-            if len(valid)!=len(selected):raise ValueError('列表在确认期间已发生变化，未执行删除。请重新核对。')
-            client=Native(self.home)
-            attempted=[]
-            try:
-                for tid in selected:
-                    if tid not in self.valid(self.scan(),gid,selected):continue
-                    try:
-                        client.call('thread/delete',{'threadId':tid})
-                        attempted.append(tid)
-                    except (OSError,queue.Empty,ValueError):break
-            finally:client.close()
-            with db(self.home/'state_5.sqlite') as con:
-                remaining={r[0] for r in con.execute('SELECT id FROM threads')}
-            for d in ('sessions','archived_sessions'):
-                for p in transcripts(self.home/d):
-                    m=ROLL.fullmatch(p.name)
-                    if m:remaining.add(m[1])
-            done=len(set(attempted)-remaining)
-            return dict(done=done,unconfirmed=len(selected)-done)
+            g=next((g for g in result['groups'] if g['key']==req.get('group')),None)
+            if not g:raise ValueError('项目列表已变化，请刷新。')
+            single=req.get('thread')
+            scope=req.get('scope')
+            if scope=='project' and single is None and 'threads' not in req:
+                wanted=None
+            elif scope=='thread' and 'threads' not in req and isinstance(single,str) and re.fullmatch(UUID,single):
+                wanted={single}
+            elif scope=='selection' and single is None:
+                ids=req.get('threads')
+                if not isinstance(ids,list) or not ids or not all(isinstance(i,str) and re.fullmatch(UUID,i) for i in ids) or len(set(ids))!=len(ids):
+                    raise ValueError('未指定清理范围。')
+                wanted=set(ids)
+            else:raise ValueError('未指定清理范围。')
+            items=[t for t in g['items'] if not t['reason'] and (wanted is None or t['id'] in wanted)]
+            if not items or (wanted is not None and len(items)!=len(wanted)):raise ValueError('该对话正在使用或已变化，请刷新。')
+            key=secrets.token_urlsafe(32)
+            self.plans[key]=(now+120,g['key'],{t['id']:t['stamp'] for t in items})
+            return dict(token=key,items=items,name=g['name'],path=g['path'],skipped=0 if wanted is not None else len(g['items'])-len(items))
+        plan=self.plans.pop(req.get('token'),None)
+        if not plan or req.get('confirm')!=('DELETE CHATS' if english else '删除聊天'):raise ValueError('确认已失效，请重新核对。')
+        _,gid,selected=plan
+        self.progress=dict(active=True,start=time.monotonic(),total=len(selected),processed=0,phase='checking',current='')
+        valid=self.valid(self.scan(english),gid,selected)
+        if len(valid)!=len(selected):raise ValueError('列表在确认期间已发生变化，未执行删除。请重新核对。')
+        client=Native(self.home)
+        attempted=[]
+        try:
+            for i,tid in enumerate(selected):
+                self.progress=dict(self.progress,phase='deleting',processed=i,current=tid[-8:])
+                if tid not in self.valid(self.scan(),gid,selected):
+                    self.progress=dict(self.progress,processed=i+1)
+                    continue
+                try:
+                    client.call('thread/delete',{'threadId':tid})
+                    attempted.append(tid)
+                    self.progress=dict(self.progress,processed=i+1)
+                except (OSError,queue.Empty,ValueError):break
+        finally:
+            self.progress=dict(self.progress,phase='verifying',current='')
+            client.close()
+        with db(self.home/'state_5.sqlite') as con:
+            remaining={r[0] for r in con.execute('SELECT id FROM threads')}
+        for d in ('sessions','archived_sessions'):
+            for p in transcripts(self.home/d):
+                m=ROLL.fullmatch(p.name)
+                if m:remaining.add(m[1])
+        done=len(set(attempted)-remaining)
+        return dict(done=done,unconfirmed=len(selected)-done)
     def valid(self,result,gid,selected):
         return {t['id'] for g in result['groups'] if g['key']==gid for t in g['items'] if not t['reason'] and t['stamp']==selected.get(t['id'])}

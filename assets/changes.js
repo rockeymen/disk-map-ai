@@ -93,7 +93,7 @@
      el('i',change).style.width=Math.abs(delta)/max*100+'%';
      if(S.queue){
       const action=el('button',el('td',tr),L('AI 分析','AI analysis'),'analyze');
-      action.title=L('发送脱敏分类和两次扫描的大小，使用 CLI 额度','Send anonymized categories and sizes using CLI quota');
+      action.title=L('按名称权限发送两次扫描的统计，使用 CLI 额度','Send comparison using your name sharing settings and CLI quota');
       action.onclick=async()=>{
        if(sending)return;
        action.disabled=true;

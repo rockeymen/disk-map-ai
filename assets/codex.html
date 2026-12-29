@@ -29,9 +29,13 @@ html:lang(en) .thread{grid-template-columns:minmax(0,1fr) minmax(110px,21%) 108p
 .thread.picked{background:#e8f1ff}
 #detail .thread small{overflow-wrap:anywhere}
 #batch.hasSelection{background:#b62236;color:white;border-color:#b62236}
+#deleteProgress{background:#eef4ff;border:1px solid #c4d8fa;padding:8px 12px;color:#164da6;font-size:13px}
+#deleteProgress progress{width:100%;height:8px;display:block;accent-color:#225bd5;margin-top:6px}
+#deleteStage{font-weight:600}#deleteTime{font-variant-numeric:tabular-nums}
 </style>
 <main><header><div><a href="./" id="return">← 磁盘地图</a><h1>Codex专清工具</h1></div><span id="summary">正在读取本机索引…</span><button id="refresh">刷新统计</button></header>
-<div id="msg" role="status"></div>
+<div id="deleteProgress" hidden><div class="line"><span role="status" id="deleteStage"></span><span id="deleteTime"></span></div><progress id="deleteMeter"></progress></div>
+<div id="msg"  role="status"></div>
 <div class="split"><section><div class="top"><h2 title="按占用从大到小">项目</h2><input id="search" type="search" aria-label="搜索项目" placeholder="搜索项目名称或路径"></div><div class="list" id="projects"></div></section>
 <section id="detail"><div class="top"><input type="checkbox" id="pickAll" disabled><h2 id="projectTitle">项目对话</h2><span id="selectionSize" aria-live="polite"></span><button class="danger" disabled id="batch">删除此项目的聊天</button></div><div class="list" id="threads"></div></section></div>
 <footer>按 Codex 登记的项目根目录分组，未匹配的按对话工作目录分组。统计独立会话文件的磁盘占用，含归档、压缩和分段文件。共享数据库不分摊，实际释放空间可能不同。当前、使用中或置顶的对话会保留。<span id="unmatched"></span></footer></main>
@@ -166,12 +170,45 @@ async function prepare(thread){
 }
 $('cancel').onclick=()=>$('confirm').close();
 $('phrase').oninput=()=>{$('commit').disabled=$('phrase').value!==L('删除聊天',"DELETE CHATS")};
+let progressRun=0;
+function monitorDeletion(total=0){
+ const run=++progressRun,start=Date.now(),box=$('deleteProgress'),meter=$('deleteMeter');
+ let base=0,last=-1,changed=start,lastPing=start;
+ const paint=(phase,processed,current='')=>{
+  box.hidden=false;
+  const stages={checking:L('正在核对对话','Checking chats'),deleting:L('正在处理','Processing'),verifying:L('正在核实删除结果','Verifying deletion'),offline:L('进度连接中断，正在重试','Progress unavailable, retrying')};
+  $('deleteStage').textContent=stages[phase]+' · '+processed+' / '+total+(current?' · '+current:'');
+  meter.max=total||1;meter.value=processed;
+  if(processed!==last){changed=Date.now();last=processed}
+  const seconds=Math.max(base,Math.floor((Date.now()-start)/1000));
+  $('deleteTime').textContent=(Date.now()-changed>15000?L('等待响应 · ','Waiting · '):'')+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+ };
+ if(total)paint('checking',0);
+ async function poll(){
+  try{
+   const r=await api('codexProgress');
+   if(run!==progressRun)return;
+   if(r.active){lastPing=Date.now();total=r.total;base=r.elapsed;paint(r.phase,r.processed,r.current)}
+   else if(!total)return
+  }catch{if(run===progressRun&&total)paint('offline',Math.max(0,last))}
+  if(run===progressRun)setTimeout(poll,650)
+ }
+ const heartbeat=setInterval(()=>{
+  if(!total||run!==progressRun)return;
+  const seconds=base+Math.floor((Date.now()-lastPing)/1000);
+  const stalled=Date.now()-lastPing>5000;
+  $('deleteTime').textContent=(stalled?L('等待本机服务 · ','Waiting for service · '):Date.now()-changed>15000?L('等待响应 · ','Waiting · '):'')+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+ },1000);
+ poll();
+ return ()=>{clearInterval(heartbeat);if(run===progressRun){progressRun++;box.hidden=true}}
+}
 $('commit').onclick=async()=>{
  if(busy||!plan||$('phrase').value!==L('删除聊天',"DELETE CHATS"))return;
  busy=true;$('confirm').close();message('');$('summary').textContent=L('正在删除聊天…',"Deleting chats…");$('refresh').disabled=true;renderThreads();
- try{let r=await api('codexCommit',{token:plan.token,confirm:$('phrase').value});busy=false;await load(r.unconfirmed?r.unconfirmed+L(' 条删除结果未确认，请刷新检查。'," deletions unconfirmed. Refresh to check."):'')}
- catch(e){busy=false;await load(e.message+L(' 请核对最新列表。'," Check the latest list."))}
- finally{busy=false;plan=null}
+ const stopProgress=monitorDeletion(plan.items.length);$('search').disabled=true;
+ try{let r=await api('codexCommit',{token:plan.token,confirm:$('phrase').value});await load(L('已确认删除 ','Confirmed deleted: ')+r.done+' / '+plan.items.length+(r.unconfirmed?' · '+r.unconfirmed+L(' 条删除结果未确认，请刷新检查。'," deletions unconfirmed. Refresh to check."):''))}
+ catch(e){await load(e.message+L(' 请核对最新列表。'," Check the latest list."))}
+ finally{stopProgress();busy=false;plan=null;$('search').disabled=false;renderThreads()}
 };
-$('refresh').onclick=()=>load();$('search').oninput=renderProjects;$('batch').onclick=()=>prepare(null);load()
+$('refresh').onclick=()=>load();$('search').oninput=renderProjects;$('batch').onclick=()=>prepare(null);const stopInitial=monitorDeletion();load().finally(stopInitial)
 </script></html>
