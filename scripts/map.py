@@ -173,9 +173,10 @@ def main():
             if self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.path!=route+'api' or self.headers.get('Content-Type')!='application/json':return self.send(403)
             try:
                 length=int(self.headers['Content-Length'])
-                if not 0<length<=16384:raise ValueError
+                if not 0<length<=1048576:raise ValueError
                 req=json.loads(self.rfile.read(length))
                 op=req['op']
+                if length>16384 and op!='codexPrepare':raise ValueError
                 english=req.get('lang')=='en'
                 if chats and op in ('codexList','codexPrepare','codexCommit'):
                     try:out=chats.api(req)
@@ -202,6 +203,11 @@ def main():
                             status.update(phase='running',count=0,job=secrets.token_hex(8))
                             threading.Thread(target=rescan,daemon=True).start()
                         return self.send(200,encode(status).encode())
+                    if op=='changeReview':
+                        if not opt.queue:raise ValueError
+                        change,children=history.change(summary,req['baseline'],req['key'])
+                        job=reviews.change(req['key'][1:].split('/'),change,children,english)
+                        return self.send(200,encode(job).encode())
                     if op=='sync':
                         result=live.sync(req)
                         result.update(version=generation,rescan=status)

@@ -1,6 +1,8 @@
 ;(()=>{
- const tabs=[$('mapTab'),$('changeTab'),$('codexLink')],pane=$('changes'),frame=$('chatFrame'),mapPanel=document.querySelector('.panel');
+ const tabs=[$('mapTab'),$('changeTab'),$('codexLink')],container=$('changes'),pane=$('changeList'),frame=$('chatFrame'),mapPanel=document.querySelector('.panel');
  tabs[1].hidden=!S.live;
+ const aside=document.querySelector('.grid aside'),grid=aside.parentNode;
+ let savedPanel=1;
  const hashes=['','#changes','#codex'];
  tabs.forEach((t,i)=>t.onclick=()=>{location.hash=hashes[i]});
  function show(){
@@ -8,8 +10,14 @@
   if(i<0||tabs[i].hidden)i=0;
   closeMenu();
   tabs.forEach((t,j)=>t.setAttribute('aria-pressed',i===j));
-  mapPanel.hidden=i!==0;pane.hidden=i!==1;frame.hidden=i!==2;
+  mapPanel.hidden=i!==0;container.hidden=i!==1;frame.hidden=i!==2;
   document.querySelector('footer').hidden=!!i;
+  if(S.queue&&i===1&&aside.parentNode!==container){
+   savedPanel=[...$('side').children].findIndex(b=>b.classList.contains('on'));
+   container.append(aside);panel(2);lastReport=null;reports()
+  }else if(i!==1&&aside.parentNode===container){
+   grid.append(aside);panel(savedPanel);lastReport=null;reports()
+  }
   if(!i)requestAnimationFrame(draw);
   if(i===2&&!frame.src)frame.src='codex';
   if(i===1&&!pane.childElementCount)load();
@@ -35,9 +43,18 @@
    [L('全部变化','All changes'),L('仅增长','Growth'),L('仅减少','Decrease')].forEach(t=>el('option',filter,t));
    const up=el('button',bar,L('返回上级','Up')),home=el('button',bar,L('全部路径','All paths'));
    const note=el('div',pane,null,'caption'),scroll=el('div',pane,null,'scroll'),table=el('table',scroll),head=el('tr',el('thead',table));
-   [L('路径 · 点击目录查看下级','Path · Select folder to drill down'),L('上次','Before'),L('本次','Now'),L('变化量 ↓','Change ↓')].forEach(t=>el('th',head,t));
+   [L('路径 · 点击目录查看下级','Path · Select folder to drill down'),L('上次','Before'),L('本次','Now'),''].forEach(t=>el('th',head,t));
    const body=el('tbody',table),more=el('button',scroll),foot=el('div',pane,null,'caption');
-   let rows,scope='',stack=[],shown,offset;
+   if(S.queue){table.className='withAI';el('th',head,L('操作','Action'))}
+   let rows,scope='',stack=[],shown,offset,descending=true,max;
+   const column=head.children[3],sortButton=el('button',column);
+   function sortRows(){
+    rows.sort((a,b)=>(descending?b.delta-a.delta:a.delta-b.delta)||a.key.length-b.key.length);
+    column.setAttribute('aria-sort',descending?'descending':'ascending');
+    sortButton.textContent=L('变化量','Change')+(descending?' ↓':' ↑');
+    sortButton.title=descending?L('点击按变化量升序排列','Sort ascending'):L('点击按变化量降序排列','Sort descending');
+   }
+   sortButton.onclick=()=>{descending=!descending;sortRows();render()};
    const signed=d=>(d<0?'−':'+')+fmt(Math.abs(d));
    const pathOf=k=>display((alias?'':S.root.replace(/\/$/,''))+k);
    function compare(){
@@ -50,7 +67,7 @@
      if(x===null||y===null||x===y)continue;
      rows.push({key,x,y,dir:b[key]?.[1]||a[key]?.[1],delta:(y||0)-(x||0)});
     }
-    rows.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||a.key.length-b.key.length);
+    sortRows();
     foot.textContent=(old.partial?L('历史仅有部分路径。','Partial baseline. '):'')+
      L('目录含子项，请勿累加。大型扫描保留 ≥ 2 MB 项。未记录可能因低于门槛、不存在或访问受限，≈ 为估算。重新扫描后更新。','Folders include descendants. Large scans keep items ≥ 2 MB. Missing entries may be smaller, absent or inaccessible. ≈ indicates estimates. Rescan to update.');
     reset()
@@ -61,11 +78,11 @@
     shown=rows.filter(r=>(!scope||(r.key.startsWith(scope+'/')&&(q||!r.key.slice(scope.length+1).includes('/'))))&&(!q||pathOf(r.key).toLowerCase().includes(q))&&(!f||(f===1?r.delta>0:r.delta<0)));
     up.disabled=!stack.length;
     note.textContent=(scope?pathOf(scope):display(S.root))+' · '+shown.length.toLocaleString()+L(' 项变化',' changes');
-    body.replaceChildren();scroll.scrollTop=0;offset=0;append();
-    if(!shown.length)el('td',el('tr',body),L('没有符合条件的变化记录','No matching changes')).colSpan=4
+    body.replaceChildren();scroll.scrollTop=0;offset=0;max=shown.reduce((m,r)=>Math.max(m,Math.abs(r.delta)),1);append();
+    if(!shown.length)el('td',el('tr',body),L('没有符合条件的变化记录','No matching changes')).colSpan=head.children.length
    }
    function append(){
-    const max=Math.abs(shown[0]?.delta||1);
+
     for(const {key,x,y,delta,dir} of shown.slice(offset,offset+100)){
      const tr=el('tr',body),td=el('td',tr),name=el(dir?'button':'b',td,key.split('/').pop()+(dir?' ›':''));
      td.title=pathOf(key);el('small',td,td.title);
@@ -74,6 +91,16 @@
      const change=el('td',tr,(x==null||y==null?'≈ ':'')+signed(delta));
      change.style.color=delta>0?'#bb4a23':'#195dc8';
      el('i',change).style.width=Math.abs(delta)/max*100+'%';
+     if(S.queue){
+      const action=el('button',el('td',tr),L('AI 分析','AI analysis'),'analyze');
+      action.title=L('发送脱敏分类和两次扫描的大小，使用 CLI 额度','Send anonymized categories and sizes using CLI quota');
+      action.onclick=async()=>{
+       if(sending)return;
+       action.disabled=true;
+       try{await submitRequest({op:'changeReview',key,baseline:previous[dates.selectedIndex].id})}
+       finally{action.disabled=false}
+      }
+     }
     }
     offset+=100;more.hidden=shown.length<=offset;more.textContent=L('加载更多','Load more')
    }

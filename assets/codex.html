@@ -19,11 +19,21 @@ dialog{border:1px solid #dbe4ef;padding:22px;width:min(520px,94vw);color:inherit
 @media(max-width:780px){main{height:auto;padding:12px;gap:10px}.split{grid-template-columns:minmax(0,1fr);min-width:0}.thread{gap:8px;grid-template-columns:minmax(0,1fr) 85px}.thread>div:first-child{grid-column:1/-1}.thread .size{text-align:left}#projects{max-height:250px}header>div{gap:8px}h1{font-size:17px}a,button{padding:7px 8px}header{gap:6px}#summary{order:3;width:100%;font-size:12px}main{padding:6px}.top{padding:5px 8px}#refresh{font-size:12px}}
 html:lang(en) .thread{grid-template-columns:minmax(0,1fr) minmax(110px,21%) 108px}
 @media(max-width:780px){html:lang(en) .thread{grid-template-columns:minmax(0,1fr) 108px}html:lang(en) .top{flex-wrap:wrap}}
-.embedded header>div{display:none}.embedded main{padding:6px;gap:6px}.embedded #summary{margin:0 auto 0 4px}</style>
+.embedded header>div{display:none}.embedded main{padding:6px;gap:6px}.embedded #summary{margin:0 auto 0 4px}
+#detail input[type=checkbox]{width:16px;height:16px;flex:none;margin:0;cursor:pointer;accent-color:#1b5bcc}
+#detail input:disabled{cursor:default}
+#detail .top{flex-wrap:wrap;gap:8px}
+#projectTitle{flex:1;min-width:60px}
+#selectionSize{color:#1655b3;font-size:13px;font-weight:600}
+.thread>div:first-child{display:flex;align-items:center;gap:10px;min-width:0}
+.thread.picked{background:#e8f1ff}
+#detail .thread small{overflow-wrap:anywhere}
+#batch.hasSelection{background:#b62236;color:white;border-color:#b62236}
+</style>
 <main><header><div><a href="./" id="return">← 磁盘地图</a><h1>Codex专清工具</h1></div><span id="summary">正在读取本机索引…</span><button id="refresh">刷新统计</button></header>
 <div id="msg" role="status"></div>
 <div class="split"><section><div class="top"><h2 title="按占用从大到小">项目</h2><input id="search" type="search" aria-label="搜索项目" placeholder="搜索项目名称或路径"></div><div class="list" id="projects"></div></section>
-<section id="detail"><div class="top"><h2 id="projectTitle">项目对话</h2><button class="danger" disabled id="batch">删除此项目的聊天</button></div><div class="list" id="threads"></div></section></div>
+<section id="detail"><div class="top"><input type="checkbox" id="pickAll" disabled><h2 id="projectTitle">项目对话</h2><span id="selectionSize" aria-live="polite"></span><button class="danger" disabled id="batch">删除此项目的聊天</button></div><div class="list" id="threads"></div></section></div>
 <footer>按 Codex 登记的项目根目录分组，未匹配的按对话工作目录分组。统计独立会话文件的磁盘占用，含归档、压缩和分段文件。共享数据库不分摊，实际释放空间可能不同。当前、使用中或置顶的对话会保留。<span id="unmatched"></span></footer></main>
 <dialog id="confirm"><h2>确认永久删除聊天？</h2><p id="description"></p><small id="where" style="overflow-wrap:anywhere"></small><div id="selection"></div>
 <p><b>项目本身和目录中的文件不会删除。</b><br><span class="warn">仅删除以上 Codex 对话。无法撤销，不经过废纸篓。</span></p>
@@ -91,17 +101,37 @@ function renderProjects(){
  }
  renderThreads()
 }
-function reset(){$('threads').scrollTop=0}
+const selected=new Set(),allBox=$('pickAll');
+allBox.title=L('全选可删除的对话','Select all eligible chats');
+allBox.setAttribute('aria-label',allBox.title);
+function reset(){selected.clear();$('threads').scrollTop=0}
+function updateSelection(){
+ const eligible=(chosen?.items||[]).filter(t=>!t.reason),n=selected.size;
+ allBox.disabled=$('batch').disabled=busy||!eligible.length;
+ allBox.checked=n>0&&n===eligible.length;allBox.indeterminate=n>0&&!allBox.checked;
+ $('selectionSize').textContent=n?L('已选 ','Selected ')+n+' · '+fmt(sum(eligible.filter(t=>selected.has(t.id)))):'';
+ $('batch').classList.toggle('hasSelection',!!n);
+ $('batch').textContent=n?L('删除所选','Delete selected'):L('删除此项目的聊天','Delete project chats');
+ $('batch').title=n?L('仅删除勾选的对话','Delete checked chats only'):L('清理这个项目下未受保护的所有聊天','Delete all unprotected chats in this project');
+}
+allBox.onchange=()=>{
+ selected.clear();
+ if(allBox.checked)for(const t of chosen.items)if(!t.reason)selected.add(t.id);
+ renderThreads()
+};
 function renderThreads(){
  let l=$('threads');l.replaceChildren();$('batch').disabled=true;
  $('projectTitle').textContent=chosen?.name||L('项目对话',"Project chats");$('projectTitle').title=chosen?.path||'';
- if(!chosen)return;
+ updateSelection();if(!chosen)return;
  const items=chosen.items;
- $('batch').disabled=busy||!items.some(t=>!t.reason);
- $('batch').title=L('清理这个项目下未受保护的所有聊天',"Delete all unprotected chats in this project");
  if(!items.length)add(l,'div','empty',L('没有匹配的对话',"No matching chats"));
  for(let t of items){
-  const r=add(l,'div','thread'),desc=add(r,'div','');add(desc,'strong','',t.title);
+  const r=add(l,'div','thread'),left=add(r,'div',''),box=add(left,'input',''),desc=add(left,'div','');
+  box.type='checkbox';box.disabled=busy||!!t.reason;box.checked=selected.has(t.id);
+  box.setAttribute('aria-label',t.title+' · '+t.id.slice(-8));box.title=t.reason||t.title;
+  r.classList.toggle('picked',box.checked);
+  box.onchange=()=>{if(box.checked)selected.add(t.id);else selected.delete(t.id);r.classList.toggle('picked',box.checked);updateSelection()};
+  add(desc,'strong','',t.title);
   let date=new Date(t.updated*1000).toLocaleString(locale,{hour12:false});
   let meta=add(desc,'small','',(t.archived?L('已归档 · ',"Archived · "):'')+date+' · '+t.id.slice(-8)+(t.segments>1?' · '+t.segments+L(' 个分段'," segments"):''));meta.title=t.id;
   const size=add(r,'div','size',fmt(t.size));graph(size,t.size,chosen.items[0].size);
@@ -117,7 +147,7 @@ function message(text){
 $('msg').onclick=()=>message('');
 async function load(msg=''){
  $('refresh').disabled=true;
- try{let data=await api('codexList');groups=data.groups;chosen=groups.find(g=>g.key===chosen?.key)||groups[0];
+ try{let data=await api('codexList');reset();groups=data.groups;chosen=groups.find(g=>g.key===chosen?.key)||groups[0];
  $('summary').textContent=groups.length+L(' 个项目 · '," projects · ")+groups.reduce((n,g)=>n+g.items.length,0)+L(' 条对话 · '," chats · ")+fmt(sum(groups));
  $('unmatched').textContent=data.unmatched?L(' 未匹配记录 '," Unmatched records totaling ")+fmt(data.unmatched)+L(' 已保留。'," were kept."):'';
  renderProjects();message(msg)}
@@ -125,7 +155,8 @@ async function load(msg=''){
 }
 async function prepare(thread){
  if(busy||!chosen)return;let group=chosen.key;busy=true;
- try{plan=await api('codexPrepare',{group,scope:thread?'thread':'project',thread});
+ const req=thread?{group,scope:'thread',thread}:selected.size?{group,scope:'selection',threads:[...selected]}:{group,scope:'project'};
+ try{plan=await api('codexPrepare',req);
  if(group!==chosen?.key)return;
  $('description').textContent=plan.name+L(' · 将删除 '," · Chats to delete · ")+plan.items.length+L(' 条对话，涉及 '," · Size · ")+fmt(sum(plan.items))+(plan.skipped?L('，另保留 '," · Protected chats kept · ")+plan.skipped+L(' 条受保护对话。',"."):L('。','.'));
  $('where').textContent=plan.path;$('selection').replaceChildren();

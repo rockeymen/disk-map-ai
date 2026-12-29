@@ -28,6 +28,8 @@ The map and AI replies follow your browser language. Terminal messages follow yo
 
 ## Changes
 
+Changes sorts by signed growth first. Click Change to reverse the order. With AI enabled, select AI analysis on a row to send anonymized categories and before/after sizes to the host CLI. Follow up in the shared conversation on the right. Codex Cleanup supports selecting multiple eligible chats within a project. Verify the list and type the confirmation phrase before deletion.
+
 Switch between Disk Map, Changes and Codex Cleanup (when available) at the top left. The map depth and suggestion controls sit beside the breadcrumb. Select an earlier scan, filter by growth or decrease, search paths and drill into folders. The first scan sets a baseline. A successful rescan adds a record. Refresh does not.
 
 The local server keeps the last six summaries per root path, including paths, sizes, types and timestamps. Scans over 10,000 items retain entries ≥ 2 MB and some read errors. Missing entries may be absent, smaller or inaccessible, so their changes are estimates. Folder sizes include descendants. To clear history, stop the server and remove `~/Library/Application Support/DiskMapAI/history` on macOS or `%LOCALAPPDATA%\DiskMapAI\history` on Windows. Offline HTML contains only one map.

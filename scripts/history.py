@@ -46,7 +46,29 @@ def compare(now):
         try:
             if int(path.name[:-8])>=now['stamp']:continue
             with gzip.open(path,'rt',encoding='utf-8') as f:item=json.load(f)
-            if item['root']==now['root'] and isinstance(item['rows'],dict):previous.append(item)
+            if item['root']==now['root'] and isinstance(item['rows'],dict):
+                item['id']=str(item['stamp'])
+                previous.append(item)
         except (ValueError,OSError,KeyError,EOFError):continue
     previous.sort(key=lambda item:item['stamp'],reverse=True)
     return dict(limit=LIMIT,current=now,previous=previous[:KEEP-1])
+
+
+def change(now,baseline,key):
+    if not now or not isinstance(key,str) or not key.startswith('/') or not isinstance(baseline,str) or not baseline.isdecimal() or len(baseline)>22 or int(baseline)>=now['stamp']:
+        raise ValueError
+    with gzip.open(storage(now['root'])/(baseline+'.json.gz'),'rt',encoding='utf-8') as f:
+        old=json.load(f)
+    if old['root']!=now['root'] or str(old['stamp'])!=baseline:raise ValueError
+    a,b=old['rows'],now['rows']
+    x,y=a.get(key),b.get(key)
+    if x==y or (old['partial'] and not (x and y)) or any(v and v[0] is None for v in (x,y)):raise ValueError
+    prefix=key+'/'
+    children=[]
+    for k in a.keys()|b.keys():
+        if not k.startswith(prefix) or '/' in k[len(prefix):]:continue
+        before=a.get(k,[None])[0]
+        after=b.get(k,[None])[0]
+        if before!=after:children.append((k[len(prefix):],before,after))
+    children.sort(key=lambda r:-abs((r[2] or 0)-(r[1] or 0)))
+    return dict(before=x and x[0],after=y and y[0],folder=(y or x)[1],partial=old['partial'],start=old['ts'][:10] if old['partial'] else old['ts'],end=now['ts']),children[:8]

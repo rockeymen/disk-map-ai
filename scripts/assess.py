@@ -94,6 +94,17 @@ class Reviews:
         self.pool=ThreadPoolExecutor(max_workers=1)
     def snapshot(self):
         with self.guard:return [{k:v for k,v in j.items() if k not in ('summary','rows')} for j in self.jobs]
+    def change(self,parts,change,children,english):
+        info={'change':change,'categories':[tag(n) for n in parts[-5:]],
+              'children_category_before_after':[[tag(n),a,b] for n,a,b in children]}
+        with self.guard:
+            if sum(x['state'] in ('等待中','分析中') for x in self.jobs)>=4:raise ValueError
+            j=dict(english=english,id=secrets.token_hex(6),time=int(time.time()),state='等待中',
+                   parts=parts,change=change,summary=info,answer='')
+            self.jobs.insert(0,j)
+            del self.jobs[30:]
+            self.pool.submit(self.reply,j)
+            return {'id':j['id']}
     def chat(self,text,english=False):
         if not isinstance(text,str) or not text.strip() or len(text)>2000:raise ValueError
         with self.guard:
@@ -116,7 +127,11 @@ class Reviews:
                 info=None
                 if last:
                     info=last.get('summary') or {'分类':[tag(n) for n in last['parts'][-5:]],'占用字节':last['size']}
-            answer=evaluate(self.agent,info,history,j['question'],j['english'])
+            if 'change' in j:
+                question=('Compare the two snapshot sizes in bytes. Explain growth or decrease, likely causes, safe checks and cleanup risks. Null means missing, not zero. Do not assume deletion.' if j['english'] else
+                          '对比两次扫描的字节数，说明增长或减少量、可能原因、安全核查步骤与清理风险。null 为未记录，不能当作零，不能推断已删除。')
+                answer=evaluate(self.agent,j['summary'],[],question,j['english'])
+            else:answer=evaluate(self.agent,info,history,j['question'],j['english'])
             with self.guard:j.update(state='已完成',answer=answer)
         except subprocess.TimeoutExpired:
             with self.guard:j.update(state='未完成',answer=('Reply timed out. Please try again.' if j['english'] else '回复超时，请稍后重试。'))
@@ -126,7 +141,7 @@ class Reviews:
         with self.guard:
             now=int(time.time())
             for j in self.jobs:
-                if j.get('english',False)==english and j['parts']==parts and (j['state'] in ('等待中','分析中') or j['state']=='已完成' and now-j['time']<30):return dict(j)
+                if 'change' not in j and j.get('english',False)==english and j['parts']==parts and (j['state'] in ('等待中','分析中') or j['state']=='已完成' and now-j['time']<30):return dict(j)
             if sum(j['state'] in ('等待中','分析中') for j in self.jobs)>=4:raise ValueError
             if queue.is_symlink():raise ValueError
             fd=os.open(queue,os.O_CREAT|os.O_APPEND|os.O_WRONLY|getattr(os,'O_NOFOLLOW',0),0o600)

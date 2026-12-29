@@ -145,12 +145,22 @@ class Chats:
                 g=next((g for g in result['groups'] if g['key']==req.get('group')),None)
                 if not g:raise ValueError('项目列表已变化，请刷新。')
                 single=req.get('thread')
-                if not (req.get('scope')=='project' and single is None or req.get('scope')=='thread' and isinstance(single,str) and re.fullmatch(UUID,single)):raise ValueError('未指定清理范围。')
-                items=[t for t in g['items'] if not t['reason'] and (single is None or t['id']==single)]
-                if not items:raise ValueError('该对话正在使用或已变化，请刷新。')
+                scope=req.get('scope')
+                if scope=='project' and single is None and 'threads' not in req:
+                    wanted=None
+                elif scope=='thread' and 'threads' not in req and isinstance(single,str) and re.fullmatch(UUID,single):
+                    wanted={single}
+                elif scope=='selection' and single is None:
+                    ids=req.get('threads')
+                    if not isinstance(ids,list) or not ids or not all(isinstance(i,str) and re.fullmatch(UUID,i) for i in ids) or len(set(ids))!=len(ids):
+                        raise ValueError('未指定清理范围。')
+                    wanted=set(ids)
+                else:raise ValueError('未指定清理范围。')
+                items=[t for t in g['items'] if not t['reason'] and (wanted is None or t['id'] in wanted)]
+                if not items or (wanted is not None and len(items)!=len(wanted)):raise ValueError('该对话正在使用或已变化，请刷新。')
                 key=secrets.token_urlsafe(32)
                 self.plans[key]=(now+120,g['key'],{t['id']:t['stamp'] for t in items})
-                return dict(token=key,items=items,name=g['name'],path=g['path'],skipped=0 if single else len(g['items'])-len(items))
+                return dict(token=key,items=items,name=g['name'],path=g['path'],skipped=0 if wanted is not None else len(g['items'])-len(items))
             plan=self.plans.pop(req.get('token'),None)
             if not plan or req.get('confirm')!=('DELETE CHATS' if english else '删除聊天'):raise ValueError('确认已失效，请重新核对。')
             _,gid,selected=plan

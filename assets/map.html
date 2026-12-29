@@ -135,7 +135,17 @@ html:lang(en) #side button{font-size:12px;padding-inline:2px}
 header .diskGroup{margin-left:auto;max-width:820px}
 #primary{display:flex;gap:2px}
 #primary button{display:block;border:0;border-bottom:3px solid transparent;font-size:15px;font-weight:600;background:none;color:#405975;white-space:nowrap;padding:10px 15px 8px}
-#primary button:hover,#primary button[aria-pressed=true]{background:#e5efff;color:#134eb3;border-color:#2363db}
+#primary button:hover{background:#e5efff;color:#134eb3}
+main>header{margin:0;align-items:flex-end}
+main>header .diskGroup{padding-bottom:6px}
+main>header .flex{gap:8px}
+#primary button{border:1px solid transparent;border-top-width:4px;padding:10px 18px 12px}
+#primary button[aria-pressed=true]{position:relative;z-index:2;background:white;color:#104cb7;border-color:#1a60db #c5d3e9 white;font-weight:700}
+#primary button[aria-pressed=true]::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;background:white}
+main>.panel,#changes,#chatFrame{border-top:1px solid #c5d3e9}
+#changes th button{border:none;background:transparent;font-weight:700;color:#104cb7;padding:2px 0}
+#changes th button:hover{text-decoration:underline;background:transparent}
+@media(max-width:980px){main>header{flex-wrap:wrap;row-gap:0!important}main>header .diskGroup{order:-1;flex-basis:100%;max-width:none}}
 #primary button[hidden],main>.panel[hidden],#changes[hidden],#chatFrame[hidden]{display:none!important}
 .routeBar #tools{flex:0 0 auto;flex-wrap:nowrap;border-left:1px solid #d7e2f3;padding-left:12px}
 #changes,#chatFrame{width:100%;flex:1;min-height:0;border:1px solid #d4dfee;background:white}
@@ -158,11 +168,26 @@ header .diskGroup{margin-left:auto;max-width:820px}
 #changes .caption{padding:9px 14px;color:#576d89;font-size:12px}
 @media(max-width:900px){#changes,#chatFrame{min-height:80vh}.routeBar .contextHint{display:none}#primary button{padding:8px;font-size:13px}}
 @media(max-width:600px){.routeBar{height:auto;flex-wrap:wrap}.routeBar #crumb:not(:empty){flex-basis:100%}.routeBar #tools{border:none;padding:0;margin-left:auto}}
+#changes{flex-direction:row;overflow:hidden}
+#changeList{display:flex;flex-direction:column;min-width:0;flex:1}
+#changes aside{width:clamp(290px,25vw,430px);padding:6px 10px;border-left:1px solid #cfdaed;height:100%;min-height:0}
+#changes #side button:not(#reportTab){display:none}
+#changes td .analyze{padding:5px 8px;background:#eaf2ff;color:#1656b7;font-size:12px}
+#changes td .analyze:hover{background:#cfe1ff}
+#changes .withAI th:first-child{width:39%}
+#changes .withAI th:last-child{width:94px}
+#changes .withAI{min-width:710px}
+#changes td{padding-inline:10px}
+#changes #sendChat{background:#195ac2;color:white}
+#changes #sendChat:disabled{background:#dae6f8;color:#59728f}
+#changes .controls{gap:6px}
+#changes .controls strong{font-size:16px}
+@media(max-width:900px){#changes{flex-direction:column;overflow:visible}#changes aside{height:430px;width:100%;border-left:none;border-top:1px solid #cfdaed}#changeList{flex:none;height:75vh}}
 </style>
 <main><header><div class="flex"><div class="logo"><i></i><i></i><i></i></div><div id="primary"><button id="mapTab" aria-pressed="true">磁盘地图</button><button id="changeTab" hidden>变化分析</button><button id="codexLink" hidden>Codex 专清</button></div></div><div class="diskGroup"><button hidden id="rescan" title="由本机 Agent 的扫描工具重新扫描原范围，完成后自动更新地图">重新扫描</button><button hidden id="refresh" title="立即核对当前目录的移除情况和磁盘可用空间" aria-label="刷新"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg>刷新</button><div class="disk"><div class="bar"><small>Macintosh HD</small><small id="cap"></small></div><div class="track"><i id="used"></i></div><div class="bar"><small id="usedText"></small><small id="available"></small><small id="percent"></small></div></div></div></header>
 <section class="panel"><div class="routeBar"><div id="crumb"></div><div id="maskNote" hidden></div><span class="contextHint">右键选择更多功能</span><div id="tools"><label class="toggle"><input type="checkbox" id="showTips">在图上展示清理建议</label><div id="depthBox"><button id="depth" value="4" aria-label="显示层数" aria-haspopup="menu" aria-expanded="false" aria-controls="depthOptions">层数 <b id="depthValue">4</b></button><div id="depthOptions" role="menu" aria-label="选择层数" hidden></div></div></div></div><div class="grid"><div id="map"></div><aside><div id="side"><button>占用明细</button><button class="on">清理建议</button><button id="reportTab" hidden>AI 评估</button></div><div id="reports" hidden role="log" aria-live="polite"></div><div id="composer" hidden><div class="entry"><textarea id="question" rows="1" maxlength="2000" aria-label="向 AI 提问" placeholder="继续提问…" title="回车发送，Shift + 回车换行"></textarea><button id="sendChat" disabled>发送</button></div><small>只读对话 · 提问将发给 <span id="provider"></span>，使用账号额度</small></div><div id="tips" hidden></div><div id="order" class="bar" style="padding:0 5px 8px"><strong id="count"></strong><select id="sort" aria-label="排序"><option>容量从大到小</option><option>名称顺序</option></select></div><div id="navPath"><input id="goto" placeholder="粘贴路径直达…" aria-label="目录路径"><button id="jump">前往</button></div><div id="list"></div></aside></div>
 <div class="bottom"><button hidden id="sync" title="每 2 秒同步已扫描项目的删除情况。点击手动核对当前目录。">连接中…</button><div id="inspect"><div id="tip"></div><small id="path"></small></div><button id="copy">复制路径</button></div></section>
-<section id="changes" hidden></section><iframe id="chatFrame" title="Codex" hidden></iframe><footer><div id="note"></div><details><summary>查看扫描范围与统计差异</summary><div id="method"></div>按磁盘分配空间计量，Windows 读取分配大小失败时使用文件长度，跳过重解析点，1 GB = 10⁹ 字节。逐层扫描所选卷内全部可读项目，不跟随符号链接或跨越挂载点。硬链接只计一次，零占用项在列表中显示。层数仅控制图内预览。权限受限的位置无法逐一统计。共享块与扫描期间写入会影响合计。<br>本地只读网页。联动版同步已扫描项目的移除与系统可用空间，不追踪新增文件或大小修改。移入回收站或废纸篓后，磁盘空间可能尚未释放。右键可复制路径。扫描快照的容量与实时可释放空间可能不同。页面内含本机文件名和路径，请勿公开分享。</details></footer></main>
+<section id="changes" hidden><div id="changeList"></div></section><iframe id="chatFrame" title="Codex" hidden></iframe><footer><div id="note"></div><details><summary>查看扫描范围与统计差异</summary><div id="method"></div>按磁盘分配空间计量，Windows 读取分配大小失败时使用文件长度，跳过重解析点，1 GB = 10⁹ 字节。逐层扫描所选卷内全部可读项目，不跟随符号链接或跨越挂载点。硬链接只计一次，零占用项在列表中显示。层数仅控制图内预览。权限受限的位置无法逐一统计。共享块与扫描期间写入会影响合计。<br>本地只读网页。联动版同步已扫描项目的移除与系统可用空间，不追踪新增文件或大小修改。移入回收站或废纸篓后，磁盘空间可能尚未释放。右键可复制路径。扫描快照的容量与实时可释放空间可能不同。页面内含本机文件名和路径，请勿公开分享。</details></footer></main>
 <dialog id="info"><strong id="title"></strong><p id="desc"></p><p id="loc" class="muted"></p><div class="bar"><button id="cp">复制路径</button><button onclick="document.querySelector('dialog').close()">关闭</button></div></dialog>
 <dialog id="scanDialog" aria-labelledby="scanTitle"><strong id="scanTitle">确认重新扫描？</strong>
 <p id="scanScope"></p><p>将重新读取以上范围内的所有可访问目录，可能需要几分钟，并增加磁盘负载。中途停止会保留上次完整地图。</p>
@@ -615,25 +640,25 @@ function drawReports(jobs){
  $('reportTab').textContent=active?L('评估中 ',"Reviewing ")+active:L('AI 评估',"AI review");
  const signature=JSON.stringify(jobs);if(lastReport===signature)return;lastReport=signature;
  const y=logArea.scrollTop,stick=follow;logArea.replaceChildren();
- if(!jobs.length){el('p',logArea,L('右键选择「AI 清理评估」，或在下方直接提问。',"Right-click an item and choose “Review with AI”, or ask a question below."),'muted');return}
+ if(!jobs.length){el('p',logArea,!$('changes').hidden?L('点击列表中的「AI 分析」，查看占用变化的可能原因与清理风险。','Select AI analysis in the list to review changes and cleanup risks.'):L('右键选择「AI 清理评估」，或在下方直接提问。',"Right-click an item and choose “Review with AI”, or ask a question below."),'muted');return}
  for(const job of [...jobs].reverse()){
   const box=el('section',logArea,null,'report');
   let path='';
   if(job.question){el('p',box,job.question,'question')}
   else{
    const heading=el('div',box,null,'bar');
-   el('strong',heading,job.parts.at(-1));el('b',heading,fmt(job.size));
+   el('strong',heading,job.parts.at(-1));el('b',heading,job.change?[job.change.before,job.change.after].map(n=>n==null?L('未记录','Missing'):fmt(n)).join(' → '):fmt(job.size));
    path=(S.root==='/System/Volumes/Data'?'':S.root)+'/'+job.parts.join('/');
    el('small',box,display(path),'reportPath')
   }
   const status=el('small',box,S.cli+' · '+new Date(job.time*1000).toLocaleTimeString(locale));status.className=job.state==='未完成'?'error':'tag';
   if(!job.answer){
-   const progress=el('p',box,job.state==='等待中'?L('等待上一条完成',"Waiting for the previous reply"):job.question?L('正在思考',"Thinking"):L('正在评估清理风险',"Assessing cleanup risks"),'thinking');
+   const progress=el('p',box,job.state==='等待中'?L('等待上一条完成',"Waiting for the previous reply"):job.change?L('正在分析占用变化','Analyzing changes'):job.question?L('正在思考',"Thinking"):L('正在评估清理风险',"Assessing cleanup risks"),'thinking');
    const dots=el('span',progress,'.....','runningDots');dots.setAttribute('aria-hidden','true');continue
   }
   el('p',box,job.answer,job.state==='未完成'?'error':'answer');
   const actions=el('div',box,null,'reportActions');
-  if(path)el('button',actions,L('定位',"Locate")).onclick=async()=>{let a=await locate(path);if(!a)return notice(L('该项目已移除或路径发生变化',"This item moved or was removed."));panel(0);go(a)};
+  if(path&&(!job.change||job.change.after!=null))el('button',actions,L('定位',"Locate")).onclick=async()=>{let a=await locate(path);if(!a)return notice(L('该项目已移除或路径发生变化',"This item moved or was removed."));if(!$('changes').hidden){$('mapTab').click();await new Promise(resolve=>window.addEventListener('hashchange',resolve,{once:true}))}panel(0);go(a)};
   if(job.state==='已完成')el('button',actions,L('复制结果',"Copy result")).onclick=e=>{let b=e.currentTarget;copy(job.answer,b);setTimeout(()=>b.textContent=L('复制结果',"Copy result"),1350)};
   else el('button',actions,L('重试',"Retry")).onclick=()=>submitRequest(job.question?{op:'chat',question:job.question}:{op:'review',parts:job.parts})
  }
