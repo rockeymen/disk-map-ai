@@ -28,7 +28,7 @@ The map and AI replies follow your browser language. Terminal messages follow yo
 
 ## Changes
 
-The first AI request asks whether the current CLI may receive the selected name and up to eight direct child names with their sizes. Cancel sends nothing. The choice lasts for this service session unless you check “Don’t ask again” to save it locally per host. Use Name sharing to revoke permission. Follow-up text goes to the CLI as entered. File contents and absolute paths are not automatically sent. Codex Cleanup shows processing progress, elapsed time and verified results.
+The first AI request asks whether the current CLI may receive the selected name and up to 1,000 direct child names, types and sizes per batch, largest first. Any remainder includes counts and known totals. Each review or follow-up may make up to three extra CLI calls to page through the selected snapshot or descend into its subfolders, using additional quota. Cancel sends nothing. The choice lasts for this service session unless you check “Don’t ask again” to save it locally per host. Use Name sharing to revoke permission. Follow-up text goes to the CLI as entered. File contents and absolute paths are not automatically sent. Codex Cleanup shows processing progress, elapsed time and verified results.
 
 Changes sorts by signed growth first. Click Change to reverse the order. With AI enabled, select AI analysis on a row to send approved names and categories, plus before/after sizes to the host CLI. Follow up in the shared conversation on the right. Codex Cleanup supports selecting multiple eligible chats within a project. Verify the list and type the confirmation phrase before deletion.
 

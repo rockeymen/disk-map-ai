@@ -64,11 +64,9 @@ def change(now,baseline,key):
     x,y=a.get(key),b.get(key)
     if x==y or (old['partial'] and not (x and y)) or any(v and v[0] is None for v in (x,y)):raise ValueError
     prefix=key+'/'
-    children=[]
-    for k in a.keys()|b.keys():
-        if not k.startswith(prefix) or '/' in k[len(prefix):]:continue
-        before=a.get(k,[None])[0]
-        after=b.get(k,[None])[0]
-        if before!=after:children.append((k[len(prefix):],before,after))
-    children.sort(key=lambda r:-abs((r[2] or 0)-(r[1] or 0)))
-    return dict(before=x and x[0],after=y and y[0],folder=(y or x)[1],partial=old['partial'],start=old['ts'][:10] if old['partial'] else old['ts'],end=now['ts']),children[:8]
+    older={}
+    for k,value in a.items():
+        if k.startswith(prefix):
+            *parents,name=k[len(prefix):].split('/')
+            older.setdefault(tuple(parents),{})[name]=value
+    return dict(before=x and x[0],after=y and y[0],folder=(y or x)[1],partial=old['partial'],start=old['ts'][:10] if old['partial'] else old['ts'],end=now['ts']),older

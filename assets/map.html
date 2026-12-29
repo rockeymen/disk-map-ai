@@ -675,6 +675,11 @@ function drawReports(jobs){
    el('small',box,display(path),'reportPath')
   }
   const status=el('small',box,S.cli+' · '+new Date(job.time*1000).toLocaleTimeString(locale));status.className=job.state==='未完成'?'error':'tag';
+  if(job.listed){
+   let line=L('第 ','Batch ')+job.batch+L(' 批 · ',' · ')+job.listed+L(' 项',' items');
+   if(job.remaining)line+=L(' · 余 ',' · Remaining ')+job.remaining+L(' 项，已知 ',' items, known ')+fmt(job.remainderBytes)+(job.unknown?L('，未知 ', ', unknown ')+job.unknown:'');
+   el('small',box,line,'reportPath')
+  }
   if(!job.answer){
    const progress=el('p',box,job.state==='等待中'?L('等待上一条完成',"Waiting for the previous reply"):job.change?L('正在分析占用变化','Analyzing changes'):job.question?L('正在思考',"Thinking"):L('正在评估清理风险',"Assessing cleanup risks"),'thinking');
    const dots=el('span',progress,'.....','runningDots');dots.setAttribute('aria-hidden','true');continue
@@ -702,7 +707,7 @@ function updateInput(){
 const nameDialog=el('dialog',document.body);nameDialog.id='namePolicy';
 const permissionTitle=el('strong',nameDialog,L('允许将文件和文件夹名称发给 AI 吗？','Share file and folder names with AI?'));
 permissionTitle.id='permissionTitle';nameDialog.setAttribute('aria-labelledby',permissionTitle.id);
-el('p',nameDialog,L('通过 ','Via ')+S.cli+L(' 发送所选项目名称、最多 8 个主要直属子项的名称和占用数据。名称可能包含隐私信息。不会自动发送完整路径或文件内容。',' the AI receives the selected name, up to eight direct child names and size information. Names can be sensitive. Full paths and file contents are not automatically shared.'));
+el('p',nameDialog,L('通过 ','Via ')+S.cli+L(' 发送所选项名称及子项名称、类型和占用，每批最多 1000 项。AI 可在所选范围内翻页或深入子目录，每次分析或追问最多追加 3 批，会使用更多额度。名称可能包含隐私信息。不会自动发送完整路径或文件内容。',' the AI receives the selected name and up to 1,000 child names, types and sizes per batch. It may request up to 3 more batches per review or follow-up, including subfolders within your selection. This uses additional quota. Names can be sensitive. Full paths and file contents are not automatically shared.'));
 el('p',nameDialog,L('追问会带上你输入的文字和近期对话。选择适用于本次服务，可在「名称权限」中更改。','Follow-ups include your text and recent conversation. This choice applies to this session. Change it in Name sharing.'),'muted');
 const rememberLabel=el('label',nameDialog),rememberNames=el('input',rememberLabel);
 rememberNames.type='checkbox';rememberLabel.append(L('以后不再提示','Don’t ask again'));
