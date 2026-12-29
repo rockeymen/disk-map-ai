@@ -192,6 +192,19 @@ main>.panel,#changes,#chatFrame{border-top:1px solid #c5d3e9}
 #namePolicy button{padding:8px 12px;color:#174eaa;background:#eef4ff}
 #namePolicy #allowNames{background:#1558c8;color:white}
 #composer #privacySettings{border:0;background:none;padding:3px 0;color:#195ab9;font-size:12px}
+#changes .comparison{background:#eff5ff;padding:9px 14px;gap:10px 14px;border-bottom-color:#c8d9f5}
+.baseline,.currentDate{display:inline-flex;align-items:center;white-space:nowrap;gap:9px}
+.baseline{position:relative;background:#1658c9;color:white;min-height:39px;padding:0 15px 0 12px;font-weight:600}
+.baseline:hover{background:#1047ae}
+.baseline:focus-within{outline:2px solid #164ca7;outline-offset:2px}
+.baseline span{border-right:1px solid #ffffff70;padding-right:10px;font-size:13px}
+.baseline b,.currentDate b{font-size:15px;letter-spacing:.15px}
+.baseline:after{content:"";width:7px;height:7px;border:solid white;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 0 0 4px}
+#changes .baseline select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.currentDate{font-size:13px;color:#47638d}
+.currentDate b{color:#163664}
+.currentDate span:first-child{font-size:21px;color:#416caa}
+@media(max-width:600px){#changes .comparison{padding:8px;gap:6px}.baseline{padding:0 10px;gap:7px}.baseline b,.currentDate b{font-size:14px}.baseline span{font-size:12px;padding-right:7px}#changes .comparison strong{font-size:14px;margin-left:0}}
 </style>
 <main><header><div class="flex"><div class="logo"><i></i><i></i><i></i></div><div id="primary"><button id="mapTab" aria-pressed="true">磁盘地图</button><button id="changeTab" hidden>变化分析</button><button id="codexLink" hidden>Codex 专清</button></div></div><div class="diskGroup"><button hidden id="rescan" title="由本机 Agent 的扫描工具重新扫描原范围，完成后自动更新地图">重新扫描</button><button hidden id="refresh" title="立即核对当前目录的移除情况和磁盘可用空间" aria-label="刷新"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg>刷新</button><div class="disk"><div class="bar"><small>Macintosh HD</small><small id="cap"></small></div><div class="track"><i id="used"></i></div><div class="bar"><small id="usedText"></small><small id="available"></small><small id="percent"></small></div></div></div></header>
 <section class="panel"><div class="routeBar"><div id="crumb"></div><div id="maskNote" hidden></div><span class="contextHint">右键选择更多功能</span><div id="tools"><label class="toggle"><input type="checkbox" id="showTips">在图上展示清理建议</label><div id="depthBox"><button id="depth" value="4" aria-label="显示层数" aria-haspopup="menu" aria-expanded="false" aria-controls="depthOptions">层数 <b id="depthValue">4</b></button><div id="depthOptions" role="menu" aria-label="选择层数" hidden></div></div></div></div><div class="grid"><div id="map"></div><aside><div id="side"><button>占用明细</button><button class="on">清理建议</button><button id="reportTab" hidden>AI 评估</button></div><div id="reports" hidden role="log" aria-live="polite"></div><div id="composer" hidden><div class="entry"><textarea id="question" rows="1" maxlength="2000" aria-label="向 AI 提问" placeholder="继续提问…" title="回车发送，Shift + 回车换行"></textarea><button id="sendChat" disabled>发送</button></div><small>只读对话 · 提问将发给 <span id="provider"></span>，使用账号额度</small></div><div id="tips" hidden></div><div id="order" class="bar" style="padding:0 5px 8px"><strong id="count"></strong><select id="sort" aria-label="排序"><option>容量从大到小</option><option>名称顺序</option></select></div><div id="navPath"><input id="goto" placeholder="粘贴路径直达…" aria-label="目录路径"><button id="jump">前往</button></div><div id="list"></div></aside></div>

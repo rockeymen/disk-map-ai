@@ -31,11 +31,16 @@
     message.textContent=now.ts+L(' · 已保存首次扫描。下次重新扫描同一位置后，即可查看变化。',' · First scan saved. Rescan the same location to see changes.');return
    }
    pane.replaceChildren();
-   const top=el('div',pane,null,'controls');
-   el('b',top,L('对比基准','Compare from'));
-   const dates=el('select',top);dates.setAttribute('aria-label',top.firstChild.textContent);
+   const top=el('div',pane,null,'controls comparison');
+   const picker=el('label',top,null,'baseline');
+   el('span',picker,L('切换基准','Change baseline'));
+   const dateText=el('b',picker);
+   const dates=el('select',picker);dates.setAttribute('aria-label',L('对比基准','Compare from'));
    previous.forEach(p=>el('option',dates,(p.partial?p.ts.slice(0,10):p.ts)+(p.partial?L('（部分）',' (partial)'):'')));
-   el('span',top,' → '+now.ts);
+   const currentDate=el('span',top,null,'currentDate');
+   el('span',currentDate,'→');
+   el('span',currentDate,L('本次扫描','Current scan'));
+   el('b',currentDate,now.ts);
    const total=el('strong',top);
    const bar=el('div',pane,null,'controls'),search=el('input',bar);
    search.type='search';search.placeholder=L('搜索名称或完整路径','Search names or paths');
@@ -58,6 +63,7 @@
    const signed=d=>(d<0?'−':'+')+fmt(Math.abs(d));
    const pathOf=k=>display((alias?'':S.root.replace(/\/$/,''))+k);
    function compare(){
+    dateText.textContent=dates.selectedOptions[0].textContent;
     const old=previous[dates.selectedIndex],a=old.rows,b=now.rows;
     total.textContent=old.partial?L('部分记录','Partial history'):L('扫描占用净变化 ','Net change ')+signed(now.size-old.size);
     rows=[];
