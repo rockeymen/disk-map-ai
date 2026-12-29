@@ -1,0 +1,88 @@
+;(()=>{
+ const tabs=[$('mapTab'),$('changeTab'),$('codexLink')],pane=$('changes'),frame=$('chatFrame'),mapPanel=document.querySelector('.panel');
+ tabs[1].hidden=!S.live;
+ const hashes=['','#changes','#codex'];
+ tabs.forEach((t,i)=>t.onclick=()=>{location.hash=hashes[i]});
+ function show(){
+  let i=hashes.indexOf(location.hash);
+  if(i<0||tabs[i].hidden)i=0;
+  closeMenu();
+  tabs.forEach((t,j)=>t.setAttribute('aria-pressed',i===j));
+  mapPanel.hidden=i!==0;pane.hidden=i!==1;frame.hidden=i!==2;
+  document.querySelector('footer').hidden=!!i;
+  if(!i)requestAnimationFrame(draw);
+  if(i===2&&!frame.src)frame.src='codex';
+  if(i===1&&!pane.childElementCount)load();
+ }
+ async function load(){
+  const message=el('p',pane,L('正在读取扫描历史…','Loading scan history…'),'caption');
+  try{
+   const {current:now,previous,error}=await api({op:'history'});
+   if(error)throw Error();
+   if(!previous.length){
+    message.textContent=now.ts+L(' · 已保存首次扫描。下次重新扫描同一位置后，即可查看变化。',' · First scan saved. Rescan the same location to see changes.');return
+   }
+   pane.replaceChildren();
+   const top=el('div',pane,null,'controls');
+   el('b',top,L('对比基准','Compare from'));
+   const dates=el('select',top);dates.setAttribute('aria-label',top.firstChild.textContent);
+   previous.forEach(p=>el('option',dates,(p.partial?p.ts.slice(0,10):p.ts)+(p.partial?L('（部分）',' (partial)'):'')));
+   el('span',top,' → '+now.ts);
+   const total=el('strong',top);
+   const bar=el('div',pane,null,'controls'),search=el('input',bar);
+   search.type='search';search.placeholder=L('搜索名称或完整路径','Search names or paths');
+   const filter=el('select',bar);
+   [L('全部变化','All changes'),L('仅增长','Growth'),L('仅减少','Decrease')].forEach(t=>el('option',filter,t));
+   const up=el('button',bar,L('返回上级','Up')),home=el('button',bar,L('全部路径','All paths'));
+   const note=el('div',pane,null,'caption'),scroll=el('div',pane,null,'scroll'),table=el('table',scroll),head=el('tr',el('thead',table));
+   [L('路径 · 点击目录查看下级','Path · Select folder to drill down'),L('上次','Before'),L('本次','Now'),L('变化量 ↓','Change ↓')].forEach(t=>el('th',head,t));
+   const body=el('tbody',table),more=el('button',scroll),foot=el('div',pane,null,'caption');
+   let rows,scope='',stack=[],shown,offset;
+   const signed=d=>(d<0?'−':'+')+fmt(Math.abs(d));
+   const pathOf=k=>display((alias?'':S.root.replace(/\/$/,''))+k);
+   function compare(){
+    const old=previous[dates.selectedIndex],a=old.rows,b=now.rows;
+    total.textContent=old.partial?L('部分记录','Partial history'):L('扫描占用净变化 ','Net change ')+signed(now.size-old.size);
+    rows=[];
+    for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
+     if(old.partial&&(!a[key]||!b[key]))continue;
+     const x=a[key]?.[0],y=b[key]?.[0];
+     if(x===null||y===null||x===y)continue;
+     rows.push({key,x,y,dir:b[key]?.[1]||a[key]?.[1],delta:(y||0)-(x||0)});
+    }
+    rows.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||a.key.length-b.key.length);
+    foot.textContent=(old.partial?L('历史仅有部分路径。','Partial baseline. '):'')+
+     L('目录含子项，请勿累加。大型扫描保留 ≥ 2 MB 项。未记录可能因低于门槛、不存在或访问受限，≈ 为估算。重新扫描后更新。','Folders include descendants. Large scans keep items ≥ 2 MB. Missing entries may be smaller, absent or inaccessible. ≈ indicates estimates. Rescan to update.');
+    reset()
+   }
+   function reset(){scope='';stack=[];search.value='';render()}
+   function render(){
+    const q=search.value.trim().toLowerCase(),f=filter.selectedIndex;
+    shown=rows.filter(r=>(!scope||(r.key.startsWith(scope+'/')&&(q||!r.key.slice(scope.length+1).includes('/'))))&&(!q||pathOf(r.key).toLowerCase().includes(q))&&(!f||(f===1?r.delta>0:r.delta<0)));
+    up.disabled=!stack.length;
+    note.textContent=(scope?pathOf(scope):display(S.root))+' · '+shown.length.toLocaleString()+L(' 项变化',' changes');
+    body.replaceChildren();scroll.scrollTop=0;offset=0;append();
+    if(!shown.length)el('td',el('tr',body),L('没有符合条件的变化记录','No matching changes')).colSpan=4
+   }
+   function append(){
+    const max=Math.abs(shown[0]?.delta||1);
+    for(const {key,x,y,delta,dir} of shown.slice(offset,offset+100)){
+     const tr=el('tr',body),td=el('td',tr),name=el(dir?'button':'b',td,key.split('/').pop()+(dir?' ›':''));
+     td.title=pathOf(key);el('small',td,td.title);
+     if(dir)name.onclick=()=>{stack.push([scope,search.value]);scope=key;search.value='';render()};
+     for(const size of [x,y])el('td',tr,size==null?L('未记录','Missing'):fmt(size));
+     const change=el('td',tr,(x==null||y==null?'≈ ':'')+signed(delta));
+     change.style.color=delta>0?'#bb4a23':'#195dc8';
+     el('i',change).style.width=Math.abs(delta)/max*100+'%';
+    }
+    offset+=100;more.hidden=shown.length<=offset;more.textContent=L('加载更多','Load more')
+   }
+   more.onclick=append;search.oninput=filter.onchange=render;dates.onchange=compare;home.onclick=reset;
+   up.onclick=()=>{[scope,search.value]=stack.pop();render()};compare()
+  }catch{
+   pane.replaceChildren();el('p',pane,L('读取历史失败，请检查本机服务和目录权限。','Check local service and history permissions.'),'caption');
+   el('button',pane,L('重试','Retry')).onclick=()=>{pane.replaceChildren();load()}
+  }
+ }
+ addEventListener('hashchange',show);show()
+})();

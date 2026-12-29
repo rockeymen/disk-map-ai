@@ -60,6 +60,8 @@ def main():
     meta["health"]=health.read()
     monitor=health.Monitor(meta["health"])
     template=(Path(__file__).resolve().parents[1]/'assets/map.html').read_text(encoding='utf-8').replace('/*SYSTEM_LANGUAGE*/',system_language())
+    if opt.serve:
+        template=template.replace('/*CHANGES*/',(Path(__file__).resolve().parents[1]/'assets/changes.js').read_text(encoding='utf-8'))
     if opt.html:
         a,b=template.split('<!--PACK-->')
         with opt.html.open('w',encoding='utf-8') as out:
@@ -68,6 +70,8 @@ def main():
                 out.write('<script type="application/json" id="part'+str(i//2048)+'">'+encode(blocks[i:i+2048])+'</script>\n')
             out.write(b.replace('/*DATA*/',encode(meta)))
     if not opt.serve:return
+    import history
+    summary=history.current(meta,blocks,opt.snapshot)
     token=secrets.token_urlsafe(32)
     route='/'+token+'/'
     meta['agent']=agent
@@ -108,7 +112,7 @@ def main():
     origin=Path(meta['root'])
     identity=origin.stat()
     def rescan():
-        nonlocal page,generation,until
+        nonlocal page,generation,until,summary
         try:
             if origin.resolve(strict=True)!=origin or not os.path.samestat(identity,origin.stat()):raise ValueError
             with tempfile.TemporaryDirectory(dir=opt.snapshot.parent) as tmp:
@@ -127,6 +131,7 @@ def main():
                 with live.catalog,live.lock:
                     checkpoint()
                     os.replace(target,opt.snapshot)
+                    summary=history.current(fresh,catalog,opt.snapshot)
                     directory.cache_clear()
                     blocks[:]=catalog
                     meta.clear()
@@ -155,8 +160,8 @@ def main():
             self.send_header('Content-Length',str(len(blob)))
             self.send_header('Cache-Control','no-store')
             self.send_header('Referrer-Policy','no-referrer')
-            self.send_header('X-Frame-Options','DENY')
-            self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.send_header('X-Frame-Options','SAMEORIGIN')
+            self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-src 'self'; frame-ancestors 'self'; form-action 'none'")
             self.end_headers()
             self.wfile.write(blob)
         def do_GET(self):
@@ -177,6 +182,8 @@ def main():
                     except ValueError as exc:out=dict(problem=chat_error(str(exc),english))
                     except Exception:out=dict(problem='Check your Codex version and local index, then refresh.' if english else '无法核实对话状态，请检查 Codex 版本和本地索引后刷新。')
                     return self.send(200,encode(out).encode())
+                if op=='history':
+                    return self.send(200,encode(history.compare(summary)).encode())
                 if op=='chat' and opt.queue:
                     return self.send(200,encode(reviews.chat(req['question'],english)).encode())
                 if op=='reports':return self.send(200,encode(reviews.snapshot()).encode())

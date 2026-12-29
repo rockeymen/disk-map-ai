@@ -19,7 +19,7 @@ dialog{border:1px solid #dbe4ef;padding:22px;width:min(520px,94vw);color:inherit
 @media(max-width:780px){main{height:auto;padding:12px;gap:10px}.split{grid-template-columns:minmax(0,1fr);min-width:0}.thread{gap:8px;grid-template-columns:minmax(0,1fr) 85px}.thread>div:first-child{grid-column:1/-1}.thread .size{text-align:left}#projects{max-height:250px}header>div{gap:8px}h1{font-size:17px}a,button{padding:7px 8px}header{gap:6px}#summary{order:3;width:100%;font-size:12px}main{padding:6px}.top{padding:5px 8px}#refresh{font-size:12px}}
 html:lang(en) .thread{grid-template-columns:minmax(0,1fr) minmax(110px,21%) 108px}
 @media(max-width:780px){html:lang(en) .thread{grid-template-columns:minmax(0,1fr) 108px}html:lang(en) .top{flex-wrap:wrap}}
-</style>
+.embedded header>div{display:none}.embedded main{padding:6px;gap:6px}.embedded #summary{margin:0 auto 0 4px}</style>
 <main><header><div><a href="./" id="return">← 磁盘地图</a><h1>Codex专清工具</h1></div><span id="summary">正在读取本机索引…</span><button id="refresh">刷新统计</button></header>
 <div id="msg" role="status"></div>
 <div class="split"><section><div class="top"><h2 title="按占用从大到小">项目</h2><input id="search" type="search" aria-label="搜索项目" placeholder="搜索项目名称或路径"></div><div class="list" id="projects"></div></section>
@@ -30,6 +30,7 @@ html:lang(en) .thread{grid-template-columns:minmax(0,1fr) minmax(110px,21%) 108p
 <label>输入「删除聊天」确认<input id="phrase" autocomplete="off" placeholder="删除聊天"></label>
 <div class="line"><button id="cancel" autofocus>取消</button><button disabled id="commit">永久删除聊天</button></div></dialog>
 <script>
+if(self!==top)document.documentElement.classList.add("embedded");
 const english=!/^zh(?:-|$)/i.test(navigator.languages?.[0]||navigator.language||'/*SYSTEM_LANGUAGE*/');
 const locale=english?'en':'zh-CN';
 const L=(zh,en)=>english?en:zh;

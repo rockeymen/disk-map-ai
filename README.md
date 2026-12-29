@@ -26,6 +26,12 @@ The map and AI replies follow your browser language. Terminal messages follow yo
 - Cleanup tips prioritize large items and Trash. Red shading marks areas to inspect. Some of that data may need to stay.
 - **Refresh** checks for removed items and updates free space. **Rescan** picks up new files and size changes. Stop a rescan at any time to keep the last complete map.
 
+## Changes
+
+Switch between Disk Map, Changes and Codex Cleanup (when available) at the top left. The map depth and suggestion controls sit beside the breadcrumb. Select an earlier scan, filter by growth or decrease, search paths and drill into folders. The first scan sets a baseline. A successful rescan adds a record. Refresh does not.
+
+The local server keeps the last six summaries per root path, including paths, sizes, types and timestamps. Scans over 10,000 items retain entries ≥ 2 MB and some read errors. Missing entries may be absent, smaller or inaccessible, so their changes are estimates. Folder sizes include descendants. To clear history, stop the server and remove `~/Library/Application Support/DiskMapAI/history` on macOS or `%LOCALAPPDATA%\DiskMapAI\history` on Windows. Offline HTML contains only one map.
+
 ## Codex Cleanup
 
 ![Codex chat storage by project and conversation](docs/codex-en.png)

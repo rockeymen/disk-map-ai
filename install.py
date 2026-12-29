@@ -25,7 +25,7 @@ def main():
     skills = home / 'skills'
     dest = skills / NAME
     files = [Path('SKILL.md'), Path('LICENSE')]
-    for folder, pattern in [('assets', '*.html'), ('scripts', '*.py')]:
+    for folder, pattern in [('assets', '*.html'), ('assets', '*.js'), ('scripts', '*.py')]:
         files.extend(p.relative_to(SOURCE) for p in (SOURCE / folder).glob(pattern))
     if Path('scripts/launch.py') not in files or Path('assets/map.html') not in files:
         parser.error(local('请先下载完整仓库。','Download the complete repository before installing.'))

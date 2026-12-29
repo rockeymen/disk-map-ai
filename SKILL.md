@@ -1,11 +1,17 @@
 ---
 name: disk-map-ai
-description: Scan macOS and Windows disks or folders, explore storage in a local interactive treemap, reveal items in Finder or Explorer, and review cleanup options with the launching Codex, Claude Code or WorkBuddy CLI. Use for disk usage, system data, drive space, folder size, 磁盘空间, C盘清理, 系统数据, 空间地图 and storage cleanup.
+description: Scan macOS and Windows disks or folders, compare scans over time, explore storage in a local interactive treemap, reveal items in Finder or Explorer, and review cleanup options with the launching Codex, Claude Code or WorkBuddy CLI. Use for disk usage, system data, drive space, folder size, 磁盘空间, C盘清理, 系统数据, 空间地图, 变化分析 and storage cleanup.
 ---
 
 # Disk Map AI · 磁盘空间地图
 
 在用户本机运行，支持 macOS 和原生 Windows。使用 Python 3.9+ 和支持 DecompressionStream 的浏览器。仅扫描文件元数据，不上传快照。只在用户请求时发起 AI 评估。
+
+## 变化分析
+
+顶部左侧可切换磁盘地图、变化分析和可用时的 Codex 专清。地图的层数和清理建议开关位于路径栏右侧。选择过往扫描，按增减筛选、搜索路径或点击目录逐级查看。首次扫描建立基准，重新扫描成功后更新，普通刷新不生成记录。
+
+本机联动版按扫描根路径保留最近 6 次摘要，包含路径、占用、类型和时间。超过 1 万项时只保留至少 2 MB 的项目及部分读取错误。未记录的项目可能不存在、过小或不可读，变化量为估算。目录包含子项，请勿累加。历史目录位于 macOS 的 `~/Library/Application Support/DiskMapAI/history` 或 Windows 的 `%LOCALAPPDATA%\DiskMapAI\history`。关闭服务后可删除该目录清空历史。离线 HTML 仅包含单次地图。
 
 ## Launch and language
 
@@ -26,7 +32,7 @@ The browser sets the interface and AI response language. Terminal output follows
 
 ## Codex 对话清理
 
-仅 Codex 启动时，系统盘或 Codex 主目录的本地联动页提供「Codex专清工具」，点击在新标签页打开。离线网页不包含聊天索引。该页面用只读方式关联本机 state_5.sqlite、会话文件及归档，按根目录显示独立文件的实际占用，未分摊共享数据库。只允许用户在页面核对范围、输入「删除聊天」或英文界面的「DELETE CHATS」并点击确认后调用本机 Codex 的 thread/delete。当前、使用中、置顶或无法核实的条目会跳过。不可用目录删除或直接编辑数据库代替，禁止对项目、工作树、源码或附件路径执行删除。清理页面需要支持该接口的本机 Codex CLI。
+仅 Codex 启动时，系统盘或 Codex 主目录的本地联动页提供「Codex 专清」主标签。离线网页不包含聊天索引。该页面用只读方式关联本机 state_5.sqlite、会话文件及归档，按根目录显示独立文件的实际占用，未分摊共享数据库。只允许用户在页面核对范围、输入「删除聊天」或英文界面的「DELETE CHATS」并点击确认后调用本机 Codex 的 thread/delete。当前、使用中、置顶或无法核实的条目会跳过。不可用目录删除或直接编辑数据库代替，禁止对项目、工作树、源码或附件路径执行删除。清理页面需要支持该接口的本机 Codex CLI。
 
 ## 在图中操作
 
